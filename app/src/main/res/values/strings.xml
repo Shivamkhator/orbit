@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Orbit</string>
+    <string name="notification_listener_label">Orbit</string>
+    <string name="overlay_channel_name">Orbit</string>
+    <string name="overlay_channel_description">Keeps Orbit active.</string>
+    <string name="overlay_notification_title">Orbit</string>
+    <string name="overlay_notification_text">Active</string>
+    <string name="accessibility_service_label">Orbit</string>
+    <string name="accessibility_service_description">Displays Orbit above the status bar. Does not read screen content.</string>
+    <string name="todo_widget_label">Task</string>
+    <string name="todo_widget_description">Quick task list</string>
+    <string name="image_widget_label">Images</string>
+    <string name="image_widget_description">Display an image</string>
+    <string name="shortcut_flashlight">Toggle Flashlight</string>
+    <string name="shortcut_pin_task">Add Task</string>
+    <string name="shortcut_pin_images">Add Images</string>
+</resources>

@@ -1,0 +1,23 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Central solid circle -->
+    <path
+        android:fillColor="#DDFFFFFF"
+        android:pathData="M54,54m-15.5,0a15.5,15.5 0,1 1,31 0a15.5,15.5 0,1 1,-31 0" />
+
+    <!-- Broken circular orbit ring with top-left gap -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M42.5,24.2 A32,32 0 1,1 24.2,42.5"
+        android:strokeWidth="5.2"
+        android:strokeColor="#DDFFFFFF"
+        android:strokeLineCap="round" />
+
+    <!-- Top-left orbiting moon dot -->
+    <path
+        android:fillColor="#FF2EE59D"
+        android:pathData="M31.5,31.5m-7,0a7,7 0,1 1,14 0a7,7 0,1 1,-14 0" />
+</vector>
