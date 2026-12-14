@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.FlashlightOn
@@ -415,10 +416,10 @@ fun EventsScreen(
             }
         }
 
-        // Shortcuts (Apps & Quick Actions)
+        // Shortcuts (Apps & System)
         CollapsibleDrawerCard(
             title = "Shortcuts",
-            summaryText = if (state.petShortcuts.isEmpty()) "None" else "${state.petShortcuts.size}/${IslandAppearanceConfig.MAX_PET_SHORTCUTS}",
+            summaryText = if (state.petShortcuts.isEmpty()) "" else "${state.petShortcuts.size}/${IslandAppearanceConfig.MAX_PET_SHORTCUTS}",
             expanded = openHomeSection == "shortcuts",
             onToggle = {
                 openHomeSection = if (openHomeSection == "shortcuts") null else "shortcuts"
@@ -428,6 +429,8 @@ fun EventsScreen(
             actionContentDescription = "Clear shortcuts",
             onAction = onClearPetShortcuts,
             usePencilIcon = true,
+            showPencilWhenCollapsed = state.petShortcuts.isEmpty(),
+            expandedTrailingIcon = Icons.Rounded.Extension,
             leadingIcon = Icons.AutoMirrored.Rounded.Shortcut,
             iconTint = OrbitColors.Azure
         ) {
@@ -437,13 +440,7 @@ fun EventsScreen(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (state.petShortcuts.isEmpty()) {
-                    Text(
-                        text = "None picked",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = mutedColor
-                    )
-                } else {
+                if (state.petShortcuts.isNotEmpty()) {
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -696,7 +693,7 @@ fun EventsScreen(
                             ActivitySource.TODO -> PriorityCustomToggleRow(
                                 rank = index + 1,
                                 total = state.priorityOrder.size,
-                                title = "Tasks in Orbital Path",
+                                title = "Goals in Orbital Path",
                                 checked = t.todoEnabled,
                                 accent = OrbitColors.Honey,
                                 icon = { c ->
@@ -989,7 +986,7 @@ internal fun OrbitWordmark(modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy((-2).dp)
     ) {
-        Canvas(modifier = Modifier.size(32.dp)) {
+        Canvas(modifier = Modifier.size(30.dp)) {
             val w = size.width
             val h = size.height
             val cx = w * 0.5f
@@ -1247,6 +1244,8 @@ internal fun CollapsibleDrawerCard(
     actionEnabled: Boolean = true,
     onAction: (() -> Unit)? = null,
     usePencilIcon: Boolean = false,
+    showPencilWhenCollapsed: Boolean = true,
+    expandedTrailingIcon: ImageVector? = null,
     leadingIcon: ImageVector? = null,
     iconTint: Color = OrbitColors.Honey,
     containerColor: Color? = null,
@@ -1314,6 +1313,14 @@ internal fun CollapsibleDrawerCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (expanded && summaryText.isNotBlank()) {
+                        Text(
+                            text = summaryText,
+                            color = mutedColor,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                     if (expanded && actionIcon != null && onAction != null) {
                         Box(
                             modifier = Modifier
@@ -1341,32 +1348,27 @@ internal fun CollapsibleDrawerCard(
                                 .clickable(enabled = actionEnabled, role = Role.Button, onClick = onAction)
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         )
-                    } else if (summaryText.isNotBlank()) {
-                        Text(
-                            text = summaryText,
-                            color = mutedColor,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium
-                        )
                     }
 
                     if (usePencilIcon) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (expanded) OrbitColors.Honey.copy(alpha = 0.16f)
-                                    else actionChipBg
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Edit,
-                                contentDescription = "Edit $title",
-                                tint = if (expanded) OrbitColors.Honey else titleColor.copy(alpha = 0.78f),
-                                modifier = Modifier.size(15.dp)
-                            )
+                        if (expanded || showPencilWhenCollapsed) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (expanded) OrbitColors.Honey.copy(alpha = 0.16f)
+                                        else actionChipBg
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (expanded && expandedTrailingIcon != null) expandedTrailingIcon else Icons.Rounded.Edit,
+                                    contentDescription = "Edit $title",
+                                    tint = if (expanded) OrbitColors.Honey else titleColor.copy(alpha = 0.78f),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                         }
                     } else {
                         Icon(

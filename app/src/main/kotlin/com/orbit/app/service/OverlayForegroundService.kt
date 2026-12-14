@@ -38,7 +38,7 @@ import com.orbit.app.core.model.TodoActivityPayload
 import com.orbit.app.core.overlay.AccessibilityOverlayHost
 import com.orbit.app.core.overlay.AppShortcutCatalog
 import com.orbit.app.core.overlay.OverlayWindowController
-import com.orbit.app.widget.TodoWidgetProvider
+import com.orbit.app.widget.GoalWidgetProvider
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -154,13 +154,13 @@ class OverlayForegroundService : Service() {
             onTodoToggle = { id ->
                 serviceScope.launch {
                     preferencesRepository.toggleTodoItem(id)
-                    TodoWidgetProvider.notifyDataChanged(applicationContext)
+                    GoalWidgetProvider.notifyDataChanged(applicationContext)
                 }
             },
             onTodoQuickAdd = { title ->
                 serviceScope.launch {
                     preferencesRepository.addTodoItem(title)
-                    TodoWidgetProvider.notifyDataChanged(applicationContext)
+                    GoalWidgetProvider.notifyDataChanged(applicationContext)
                 }
             }
         )
@@ -279,6 +279,7 @@ class OverlayForegroundService : Service() {
         }
         serviceScope.launch {
             var previousItems: List<com.orbit.app.core.model.TodoItem>? = null
+            var previousEnabled: Boolean? = null
             combine(
                 preferencesRepository.todoItems,
                 preferencesRepository.showTodoInIsland,
@@ -288,9 +289,12 @@ class OverlayForegroundService : Service() {
             }.collectLatest { (items, showInIsland, enabled) ->
                 val todoId = ActivityId("todo:list")
                 val prev = previousItems
+                val prevEn = previousEnabled
                 previousItems = items
-                // Do not show Task on service startup; only show when user adds, completes, or deletes a task
-                if (prev == null || prev == items) {
+                previousEnabled = enabled
+                val justTurnedOn = prevEn == false && enabled
+                // Do not show Task on service startup; show when user adds, completes, deletes, undoes, or turns Tasks on
+                if ((prev == null || prev == items) && !justTurnedOn) {
                     if (!showInIsland || !enabled || items.isEmpty()) {
                         todoAutoHideJob?.cancel()
                         activityCoordinator.removeActivity(todoId)
@@ -298,8 +302,12 @@ class OverlayForegroundService : Service() {
                     return@collectLatest
                 }
                 todoAutoHideJob?.cancel()
+                val wasDeleted = prev != null && items.size < prev.size
                 if (!showInIsland || !enabled || items.isEmpty()) {
                     activityCoordinator.removeActivity(todoId)
+                } else if (wasDeleted) {
+                    // Do not show task deletion in Orbital Path
+                    return@collectLatest
                 } else {
                     val pending = items.count { !it.isDone }
                     val topPending = items.firstOrNull { !it.isDone }?.title ?: "All tasks complete"
@@ -407,14 +415,17 @@ class OverlayForegroundService : Service() {
                         idleBurnInHidden.value = true
                     }
                 }
+                val shouldHideLogo = isIdleAndStill && burnInHidden
+                if (state.isIdleLogoHidden != shouldHideLogo) {
+                    serviceScope.launch { activityCoordinator.setIdleLogoHidden(shouldHideLogo) }
+                }
                 val cfg = state.appearanceConfig
                 val hiddenByFullscreen = cfg.hideInFullscreen && isFullscreen
                 val hiddenByApp = fgPkg != null && fgPkg in state.eventToggles.hiddenOverlayPackages
                 val bm = getSystemService(android.os.BatteryManager::class.java)
                 val isLowBattery = state.batteryPercent in 1..15 && bm?.isCharging != true
                 val hiddenByLowBattery = cfg.autoHideOnLowBattery && isLowBattery
-                val hiddenByIdleBurnIn = isIdleAndStill && burnInHidden
-                hiddenByFullscreen || hiddenByApp || hiddenByLowBattery || hiddenByIdleBurnIn
+                hiddenByFullscreen || hiddenByApp || hiddenByLowBattery
             }.collectLatest { shouldHide ->
                 activityCoordinator.setTemporarilyHidden(shouldHide)
             }

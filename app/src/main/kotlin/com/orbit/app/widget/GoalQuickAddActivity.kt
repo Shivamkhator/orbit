@@ -59,7 +59,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class TodoQuickAddActivity : ComponentActivity() {
+class GoalQuickAddActivity : ComponentActivity() {
 
     @Inject lateinit var preferencesRepository: OverlayPreferencesRepository
 
@@ -87,7 +87,7 @@ class TodoQuickAddActivity : ComponentActivity() {
                             hapticEnabled = gestures.hapticFeedbackEnabled,
                             soundEnabled = gestures.soundFeedbackEnabled
                         )
-                        TodoWidgetProvider.notifyDataChanged(applicationContext)
+                        GoalWidgetProvider.notifyDataChanged(applicationContext)
                         finish()
                     }
                 }
@@ -118,7 +118,7 @@ class TodoQuickAddActivity : ComponentActivity() {
                             .padding(horizontal = 20.dp, vertical = 22.dp)
                     ) {
                         Text(
-                            text = "New Task",
+                            text = "New Goal",
                             color = OrbitColors.DarkOnSurface,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
@@ -180,7 +180,7 @@ class TodoQuickAddActivity : ComponentActivity() {
                                 ),
                                 shape = RoundedCornerShape(999.dp)
                             ) {
-                                Text("Add Task", fontWeight = FontWeight.SemiBold)
+                                Text("Add Goal", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }

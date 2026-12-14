@@ -139,6 +139,7 @@ class CallAndNotificationMonitor @Inject constructor(
                     ?: return@collect
                 val id = ActivityId("notif:${raw.key}")
                 val now = System.currentTimeMillis()
+                val ttlMs = if (notif.otpCode != null) OTP_NOTIFICATION_TTL_MS else NOTIFICATION_TTL_MS
                 activitySink.upsertActivity(
                     LiveActivity(
                         id = id,
@@ -148,12 +149,12 @@ class CallAndNotificationMonitor @Inject constructor(
                         subtitle = notif.text,
                         notification = notif,
                         updatedAtEpochMs = now,
-                        expiresAtEpochMs = now + NOTIFICATION_TTL_MS
+                        expiresAtEpochMs = now + ttlMs
                     )
                 )
                 notifExpiryJobs.remove(raw.key)?.cancel()
                 notifExpiryJobs[raw.key] = scope.launch {
-                    delay(NOTIFICATION_TTL_MS)
+                    delay(ttlMs)
                     notifExpiryJobs.remove(raw.key)
                     activitySink.removeActivity(id)
                 }
@@ -199,5 +200,6 @@ class CallAndNotificationMonitor @Inject constructor(
     private companion object {
         const val OWN_PACKAGE = "com.orbit.app"
         const val NOTIFICATION_TTL_MS = 6_500L
+        const val OTP_NOTIFICATION_TTL_MS = 12_000L
     }
 }

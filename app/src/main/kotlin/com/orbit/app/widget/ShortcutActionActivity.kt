@@ -21,11 +21,14 @@ class ShortcutActionActivity : ComponentActivity() {
             ACTION_SHORTCUT_FLASHLIGHT -> {
                 flashlightController.toggle()
             }
-            ACTION_SHORTCUT_PIN_TASK -> {
-                pinWidget(TodoWidgetProvider::class.java, "Task")
+            ACTION_SHORTCUT_PIN_GOAL -> {
+                pinWidget(GoalWidgetProvider::class.java, "Goal")
             }
-            ACTION_SHORTCUT_PIN_IMAGES -> {
-                pinWidget(ImageWidgetProvider::class.java, "Images")
+            ACTION_SHORTCUT_PIN_MEMORIES -> {
+                pinWidget(MemoriesWidgetProvider::class.java, "Memories")
+            }
+            ACTION_SHORTCUT_PIN_STACK -> {
+                pinWidget(StackWidgetProvider::class.java, "Stack")
             }
         }
         finish()
@@ -44,7 +47,8 @@ class ShortcutActionActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_SHORTCUT_FLASHLIGHT = "com.orbit.app.action.SHORTCUT_FLASHLIGHT"
-        const val ACTION_SHORTCUT_PIN_TASK = "com.orbit.app.action.SHORTCUT_PIN_TASK"
-        const val ACTION_SHORTCUT_PIN_IMAGES = "com.orbit.app.action.SHORTCUT_PIN_IMAGES"
+        const val ACTION_SHORTCUT_PIN_GOAL = "com.orbit.app.action.SHORTCUT_PIN_GOAL"
+        const val ACTION_SHORTCUT_PIN_MEMORIES = "com.orbit.app.action.SHORTCUT_PIN_MEMORIES"
+        const val ACTION_SHORTCUT_PIN_STACK = "com.orbit.app.action.SHORTCUT_PIN_STACK"
     }
 }

@@ -34,10 +34,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Icon
@@ -92,6 +95,13 @@ private val DELIVERY_TIME_REGEX = Regex(
     RegexOption.IGNORE_CASE
 )
 
+private val MEDIA_APP_ICON_PACKAGES = setOf(
+    "com.google.android.youtube",
+    "com.google.android.apps.youtube.music",
+    "com.spotify.music",
+    "com.apple.android.music"
+)
+
 @Composable
 internal fun CompactActivityRouter(
     kind: IslandVisualTarget,
@@ -100,11 +110,12 @@ internal fun CompactActivityRouter(
     cameraCutout: CameraCutoutConfig,
     petExcited: Boolean,
     isKeyguardLocked: Boolean = false,
+    isIdleLogoHidden: Boolean = false,
     slideDirection: Int = 1
 ) {
     AnimatedContent(
-        targetState = Pair(kind, activity),
-        contentKey = { Pair(it.first, it.second?.id) },
+        targetState = Triple(kind, activity, isIdleLogoHidden),
+        contentKey = { Triple(it.first, it.second?.id, it.third) },
         transitionSpec = {
             val dir = if (slideDirection >= 0) 1 else -1
             val inAnim = slideInHorizontally(
@@ -120,11 +131,12 @@ internal fun CompactActivityRouter(
             inAnim togetherWith outAnim
         },
         label = "compactEventSwitch"
-    ) { (targetKind, targetActivity) ->
+    ) { (targetKind, targetActivity, hideIdleLogo) ->
         when (targetKind) {
             IslandVisualTarget.IDLE -> CompactIdleBody(
                 excited = petExcited,
                 isKeyguardLocked = isKeyguardLocked,
+                isIdleLogoHidden = hideIdleLogo,
                 cameraCutout = cameraCutout
             )
             IslandVisualTarget.CALL -> targetActivity?.call?.let {
@@ -215,6 +227,7 @@ private fun CompactSplitRow(
 private fun CompactIdleBody(
     excited: Boolean,
     isKeyguardLocked: Boolean,
+    isIdleLogoHidden: Boolean,
     cameraCutout: CameraCutoutConfig
 ) {
     val idleGlyph: @Composable () -> Unit = {
@@ -225,7 +238,7 @@ private fun CompactIdleBody(
                 tint = Color.White,
                 modifier = Modifier.size(15.dp)
             )
-        } else {
+        } else if (!isIdleLogoHidden) {
             OrbitLogoGlyph(size = 18.dp)
         }
     }
@@ -237,8 +250,8 @@ private fun CompactIdleBody(
         CompactSplitRow(
             cameraCutout = cameraCutout,
             horizontalPadding = 12.dp,
-            leftContent = {},
-            rightContent = { idleGlyph() }
+            leftContent = { idleGlyph() },
+            rightContent = {}
         )
     }
 }
@@ -276,44 +289,97 @@ private fun OrbitLogoGlyph(size: Dp) {
 @Composable
 private fun CompactCallBody(call: CallActivityPayload, cameraCutout: CameraCutoutConfig) {
     val accent = if (call.isIncoming && !call.isOngoing) OrbitColors.Mint else Color(0xFF34D399)
-    val timerText = if (call.startElapsedRealtimeMs > 0L) {
-        rememberElapsedText(
-            baseElapsedRealtimeMs = call.startElapsedRealtimeMs,
-            isCountDown = false,
-            isPaused = false
-        )
-    } else {
-        "Call"
-    }
     CompactSplitRow(
         cameraCutout = cameraCutout,
         horizontalPadding = 12.dp,
         leftContent = { CallPhoneGlyph(color = accent, size = 16.dp) },
         rightContent = {
-            Text(
-                text = timerText,
-                color = accent,
-                style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
-            )
+            if (call.startElapsedRealtimeMs > 0L) {
+                val timerText = rememberElapsedText(
+                    baseElapsedRealtimeMs = call.startElapsedRealtimeMs,
+                    isCountDown = false,
+                    isPaused = false
+                )
+                Text(
+                    text = timerText,
+                    color = accent,
+                    style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
+                )
+            } else {
+                ExpandingCallDot(color = accent)
+            }
         }
     )
 }
 
 @Composable
+private fun ExpandingCallDot(color: Color) {
+    val pulseTransition = rememberInfiniteTransition(label = "callDot")
+    val scale by pulseTransition.animateFloat(
+        initialValue = 0.65f,
+        targetValue = 1.15f,
+        animationSpec = infiniteRepeatable(tween(750, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "callDotScale"
+    )
+    Box(
+        modifier = Modifier.size(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size((10f * scale).dp)
+                .clip(CircleShape)
+                .background(color.copy(alpha = 0.28f))
+        )
+        Box(
+            modifier = Modifier
+                .size((6f * scale).dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+    }
+}
+
+@Composable
 private fun CompactNotificationBody(notif: NotificationActivityPayload, cameraCutout: CameraCutoutConfig) {
     val accent = if (notif.otpCode != null) OrbitColors.Honey else OrbitColors.Azure
+    val context = LocalContext.current
+    val appIcon = remember(notif.packageName) {
+        if (notif.packageName.isNotBlank()) {
+            AppShortcutIconCache.getCachedIcon(context, notif.packageName)
+        } else null
+    }
     CompactSplitRow(
         cameraCutout = cameraCutout,
         horizontalPadding = 12.dp,
         leftContent = { NotificationBubbleGlyph(color = accent, size = 15.dp) },
         rightContent = {
-            Text(
-                text = notif.otpCode ?: notif.appName,
-                color = accent,
-                style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (notif.otpCode != null) {
+                Text(
+                    text = notif.otpCode!!,
+                    color = accent,
+                    style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            } else if (appIcon != null) {
+                Image(
+                    bitmap = appIcon,
+                    contentDescription = notif.appName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                )
+            } else {
+                Text(
+                    text = notif.appName,
+                    color = accent,
+                    style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     )
 }
@@ -364,11 +430,29 @@ private fun CompactMediaBody(
     artwork: Bitmap?,
     cameraCutout: CameraCutoutConfig
 ) {
+    val context = LocalContext.current
+    val mediaAppIcon = remember(media.packageName) {
+        val pkg = media.packageName
+        if (!pkg.isNullOrBlank() && pkg in MEDIA_APP_ICON_PACKAGES) {
+            AppShortcutIconCache.getCachedIcon(context, pkg)
+        } else null
+    }
     CompactSplitRow(
         cameraCutout = cameraCutout,
         horizontalPadding = 12.dp,
         leftContent = {
-            MusicNoteGlyph(color = WarmEqualizerOrange, size = 17.dp)
+            if (mediaAppIcon != null) {
+                Image(
+                    bitmap = mediaAppIcon,
+                    contentDescription = media.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                )
+            } else {
+                MusicNoteGlyph(color = WarmEqualizerOrange, size = 17.dp)
+            }
         },
         rightContent = { MediaWaveform(isPlaying = media.isPlaying, color = WarmEqualizerOrange) }
     )
@@ -422,24 +506,41 @@ private fun CompactNoEllipsisText(
 @Composable
 private fun CompactClockBody(clock: ClockActivityPayload, cameraCutout: CameraCutoutConfig) {
     val clockText = rememberTickingClockText(clock)
+    val isFocus = clock.label.equals("Focus", ignoreCase = true)
+    val isBreak = clock.label.equals("Break", ignoreCase = true)
+    val isPomodoro = isFocus || isBreak
+    val accent = when {
+        isFocus -> Color(0xFFFF453A)
+        isBreak -> OrbitColors.Mint
+        else -> OrbitColors.Honey
+    }
     CompactSplitRow(
         cameraCutout = cameraCutout,
         horizontalPadding = 12.dp,
         leftContent = {
-            Box(
-                modifier = Modifier
-                    .size(16.dp)
-                    .clip(CircleShape)
-                    .background(OrbitColors.Honey.copy(alpha = 0.22f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(OrbitColors.Honey))
+            if (isPomodoro) {
+                Icon(
+                    imageVector = Icons.Rounded.HourglassTop,
+                    contentDescription = clock.label,
+                    tint = accent,
+                    modifier = Modifier.size(16.dp)
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.22f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(accent))
+                }
             }
         },
         rightContent = {
             Text(
                 text = clockText,
-                color = OrbitColors.Honey,
+                color = accent,
                 style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
             )
         }
@@ -474,6 +575,12 @@ private fun CompactProgressBody(progress: ProgressActivityPayload, cameraCutout:
             DELIVERY_TIME_REGEX.containsMatchIn(progress.subtitle)
     }
 
+    val isUpload = remember(progress.title, progress.subtitle) {
+        val lower = "${progress.title} ${progress.subtitle}".lowercase()
+        lower.contains("upload") || lower.contains("sending") || lower.contains("backing up")
+    }
+    val arrowIcon = if (isUpload) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward
+
     if (isDelivery) {
         val timeText = remember(progress.title, progress.subtitle, pct, isIndeterminate) {
             DELIVERY_TIME_REGEX.find(progress.title)?.value
@@ -493,7 +600,12 @@ private fun CompactProgressBody(progress: ProgressActivityPayload, cameraCutout:
                 )
             },
             rightContent = {
-                ProgressPieGlyph(progress = fraction, color = WarmEqualizerOrange, size = 16.dp)
+                Icon(
+                    imageVector = Icons.Rounded.LocalShipping,
+                    contentDescription = "Delivery",
+                    tint = WarmEqualizerOrange,
+                    modifier = Modifier.size(16.dp)
+                )
             }
         )
     } else {
@@ -501,38 +613,41 @@ private fun CompactProgressBody(progress: ProgressActivityPayload, cameraCutout:
             cameraCutout = cameraCutout,
             horizontalPadding = 12.dp,
             leftContent = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (appIcon != null) {
-                        Image(
-                            bitmap = appIcon,
-                            contentDescription = progress.appName,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(17.dp)
-                                .clip(CircleShape)
-                        )
-                    }
+                if (appIcon != null) {
+                    Image(
+                        bitmap = appIcon,
+                        contentDescription = progress.appName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(17.dp)
+                            .clip(CircleShape)
+                    )
+                } else {
                     Icon(
-                        imageVector = Icons.Rounded.ArrowUpward,
-                        contentDescription = "Sending",
+                        imageVector = arrowIcon,
+                        contentDescription = progress.appName,
                         tint = OrbitColors.Mint,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             },
             rightContent = {
-                if (!isIndeterminate) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
-                        text = "$pct%",
+                        text = if (!isIndeterminate) "$pct%" else "...",
                         color = OrbitColors.Mint,
                         style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
                         maxLines = 1
                     )
-                } else {
-                    ProgressPieGlyph(progress = fraction, color = OrbitColors.Mint, size = 16.dp)
+                    Icon(
+                        imageVector = arrowIcon,
+                        contentDescription = if (isUpload) "Uploading" else "Downloading",
+                        tint = OrbitColors.Mint,
+                        modifier = Modifier.size(13.dp)
+                    )
                 }
             }
         )
@@ -550,6 +665,7 @@ private fun CompactFlashlightBody(flashlight: FlashlightActivityPayload, cameraC
             Text(
                 text = when {
                     !flashlight.isOn -> "Off"
+                    flashlight.supportsBrightness && flashlight.brightnessPercent >= 100 -> "Full"
                     flashlight.supportsBrightness -> "${flashlight.brightnessPercent}%"
                     else -> "On"
                 },

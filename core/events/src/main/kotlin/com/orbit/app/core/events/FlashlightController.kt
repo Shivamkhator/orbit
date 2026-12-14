@@ -77,6 +77,7 @@ class FlashlightController @Inject constructor(
     private var started = false
     private var hasShownTorchInSession = false
     private var offMemoryJob: Job? = null
+    private var torchJob: Job? = null
     private var memoryDurationMs: Long = 5_000L
 
     private val _flashlightState = MutableStateFlow(FlashlightState())
@@ -171,7 +172,8 @@ class FlashlightController @Inject constructor(
         }
         updateStateAndActivity(isOn = optimisticOn, percent = optimisticPct)
 
-        scope.launch {
+        torchJob?.cancel()
+        torchJob = scope.launch {
             withContext(Dispatchers.IO) {
                 try {
                     if (clamped == 0) {

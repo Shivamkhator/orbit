@@ -180,7 +180,7 @@ class SystemEventMonitor @Inject constructor(
                         emitTransient(
                             SystemAlertType.RINGER_MODE,
                             title = label,
-                            subtitle = "Ringer",
+                            subtitle = "",
                             isPositive = positive
                         )
                     }

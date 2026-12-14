@@ -15,7 +15,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import java.io.FileOutputStream
 
-class ImageWidgetPickerActivity : ComponentActivity() {
+class MemoriesWidgetPickerActivity : ComponentActivity() {
 
     private var widgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
 
@@ -24,7 +24,7 @@ class ImageWidgetPickerActivity : ComponentActivity() {
     ) { uri: Uri? ->
         if (uri != null && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
             saveScaledImage(uri, widgetId)
-            ImageWidgetProvider.updateWidget(
+            MemoriesWidgetProvider.updateWidget(
                 applicationContext,
                 AppWidgetManager.getInstance(applicationContext),
                 widgetId
@@ -77,7 +77,7 @@ class ImageWidgetPickerActivity : ComponentActivity() {
             val rounded = roundCorners(scaled, 28f)
             if (rounded !== scaled) scaled.recycle()
 
-            val outFile = ImageWidgetProvider.imageFileFor(applicationContext, appWidgetId)
+            val outFile = MemoriesWidgetProvider.memoryFileFor(applicationContext, appWidgetId)
             FileOutputStream(outFile).use { out ->
                 rounded.compress(Bitmap.CompressFormat.PNG, 100, out)
             }

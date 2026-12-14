@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_image_root"
+    android:id="@+id/widget_memories_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_todo_bg">
+    android:background="@drawable/widget_goal_bg">
 
     <ImageView
-        android:id="@+id/widget_image_preview"
+        android:id="@+id/widget_memories_preview"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:contentDescription="Selected image"
+        android:contentDescription="Selected memory"
         android:scaleType="centerCrop"
         android:visibility="gone" />
 
     <ImageView
-        android:id="@+id/widget_image_plus"
+        android:id="@+id/widget_memories_icon"
         android:layout_width="40dp"
         android:layout_height="40dp"
         android:layout_gravity="center"
-        android:contentDescription="Select image"
-        android:src="@drawable/ic_widget_plus" />
+        android:contentDescription="Select memory"
+        android:src="@drawable/ic_widget_memories" />
 </FrameLayout>

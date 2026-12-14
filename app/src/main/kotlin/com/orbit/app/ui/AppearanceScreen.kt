@@ -1,5 +1,8 @@
 package com.orbit.app.ui
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +29,9 @@ import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.OpenInFull
@@ -44,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,10 +60,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import com.orbit.app.core.designsystem.OrbitColors
 import com.orbit.app.core.designsystem.OrbitSpacing
 import com.orbit.app.core.model.CameraCutoutConfig
@@ -95,6 +106,8 @@ fun AppearanceScreen(
     onAutoHideOnLowBatteryChange: (Boolean) -> Unit = {},
     onChargingDisplayModeChange: (ChargingDisplayMode) -> Unit = {},
     onEventTogglesChange: (EventTogglesConfig) -> Unit = {},
+    onExportSettings: suspend () -> String = { "" },
+    onImportSettings: suspend (String) -> Boolean = { false },
     onResetAppearance: () -> Unit,
     modifier: Modifier = Modifier,
     onLandscapeHorizontalOffsetChange: (Float) -> Unit = {},
@@ -116,6 +129,46 @@ fun AppearanceScreen(
 
     val cfg = state.appearanceConfig
     val locked = cfg.isAppearanceLocked
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val json = onExportSettings()
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                }
+            }.isSuccess
+            Toast.makeText(
+                context,
+                if (ok) "Settings exported" else "Export failed",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val json = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    input.readBytes().toString(Charsets.UTF_8)
+                }
+            }.getOrNull()
+            val ok = !json.isNullOrBlank() && onImportSettings(json)
+            Toast.makeText(
+                context,
+                if (ok) "Settings imported" else "Invalid backup file",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val bgColor = if (isDark) Color.Black else Color(0xFFF6F7F9)
     val cardBg = if (isDark) Color(0xFF111318) else Color.White
@@ -154,20 +207,16 @@ fun AppearanceScreen(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .background(if (locked) OrbitColors.Honey else chipBg)
-                        .border(
-                            1.dp,
-                            if (locked) OrbitColors.Honey else chipBorder,
-                            CircleShape
-                        )
-                        .clickable(role = Role.Button) { onAppearanceLockedChange(!locked) }
-                        .testTag("lock_appearance_button"),
+                        .background(chipBg)
+                        .border(1.dp, chipBorder, CircleShape)
+                        .clickable(role = Role.Button) { onDarkThemeChange(!cfg.darkThemeEnabled) }
+                        .testTag("dark_theme_switch"),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-                        contentDescription = if (locked) "Unlock appearance" else "Lock appearance",
-                        tint = if (locked) OrbitColors.HoneyDarkText else titleColor,
+                        imageVector = if (cfg.darkThemeEnabled) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        contentDescription = if (cfg.darkThemeEnabled) "Switch to Light Theme" else "Switch to Dark Theme",
+                        tint = OrbitColors.Azure,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -202,7 +251,7 @@ fun AppearanceScreen(
         val camSummary = if (state.cameraCutout.enabled) "${state.cameraCutout.diameterDp} dp" else "Off"
         CollapsibleDrawerCard(
             title = "Config",
-            summaryText = "$posSummary • $camSummary",
+            summaryText = "",
             expanded = openSection == SettingsSection.CONFIGURATION,
             onToggle = {
                 openSection = if (openSection == SettingsSection.CONFIGURATION) null else SettingsSection.CONFIGURATION
@@ -420,7 +469,7 @@ fun AppearanceScreen(
         // 2. Size
         CollapsibleDrawerCard(
             title = "Size",
-            summaryText = "${cfg.widthPercent}% • ${cfg.compactHeightDp} dp",
+            summaryText = "",
             expanded = openSection == SettingsSection.SIZE,
             onToggle = {
                 openSection = if (openSection == SettingsSection.SIZE) null else SettingsSection.SIZE
@@ -463,15 +512,7 @@ fun AppearanceScreen(
         val t = state.eventToggles
         CollapsibleDrawerCard(
             title = "Visibility",
-            summaryText = buildString {
-                val hiddenCount = t.hiddenOverlayPackages.size
-                val custom = cfg.hideInFullscreen ||
-                    cfg.autoHideOnLowBattery ||
-                    cfg.chargingDisplayMode == ChargingDisplayMode.BRIEF_5S ||
-                    hiddenCount > 0 ||
-                    cfg.autoCollapseSeconds > 0
-                append(if (custom) "Custom" else "Always on")
-            },
+            summaryText = "",
             expanded = openSection == SettingsSection.VISIBILITY,
             onToggle = {
                 openSection = if (openSection == SettingsSection.VISIBILITY) null else SettingsSection.VISIBILITY
@@ -635,7 +676,7 @@ fun AppearanceScreen(
             }
         }
 
-        // 4. Theme toggle at the bottom (no explanation subtitle)
+        // 4. Backup & Restore (Export / Import all settings & data)
         Card(
             shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = cardBg),
@@ -645,40 +686,66 @@ fun AppearanceScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(pillTrackBg)
+                        .border(1.dp, chipBorder, RoundedCornerShape(14.dp))
+                        .clickable(role = Role.Button) {
+                            exportLauncher.launch("orbit-settings.json")
+                        }
+                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                        .testTag("export_settings_button"),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(OrbitColors.Azure.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DarkMode,
-                            contentDescription = null,
-                            tint = OrbitColors.Azure,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.FileUpload,
+                        contentDescription = null,
+                        tint = OrbitColors.Mint,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Dark Theme",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = titleColor
+                        text = "Export",
+                        color = titleColor,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
-                Switch(
-                    checked = cfg.darkThemeEnabled,
-                    onCheckedChange = onDarkThemeChange,
-                    modifier = Modifier.testTag("dark_theme_switch")
-                )
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(pillTrackBg)
+                        .border(1.dp, chipBorder, RoundedCornerShape(14.dp))
+                        .clickable(role = Role.Button) {
+                            importLauncher.launch(arrayOf("application/json", "*/*"))
+                        }
+                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                        .testTag("import_settings_button"),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FileDownload,
+                        contentDescription = null,
+                        tint = OrbitColors.Honey,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Import",
+                        color = titleColor,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
 

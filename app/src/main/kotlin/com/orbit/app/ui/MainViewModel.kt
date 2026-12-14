@@ -30,7 +30,7 @@ import com.orbit.app.core.overlay.CachedShortcutApp
 import com.orbit.app.core.overlay.OverlayWindowController
 import com.orbit.app.permissions.PermissionChecker
 import com.orbit.app.service.OverlayForegroundService
-import com.orbit.app.widget.TodoWidgetProvider
+import com.orbit.app.widget.GoalWidgetProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
@@ -342,6 +342,17 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    suspend fun exportSettingsJson(): String =
+        preferencesRepository.exportAllSettingsJson()
+
+    suspend fun importSettingsJson(json: String): Boolean {
+        val ok = preferencesRepository.importAllSettingsJson(json)
+        if (ok) {
+            refreshHomeWidgetState()
+        }
+        return ok
+    }
+
     fun movePriorityItem(source: ActivitySource, delta: Int) {
         val current = uiState.value.priorityOrder.toMutableList()
         val index = current.indexOf(source)
@@ -512,28 +523,28 @@ class MainViewModel @Inject constructor(
     fun addTodoItem(title: String) {
         viewModelScope.launch {
             preferencesRepository.addTodoItem(title)
-            TodoWidgetProvider.notifyDataChanged(appContext)
+            GoalWidgetProvider.notifyDataChanged(appContext)
         }
     }
 
     fun toggleTodoItem(id: String) {
         viewModelScope.launch {
             preferencesRepository.toggleTodoItem(id)
-            TodoWidgetProvider.notifyDataChanged(appContext)
+            GoalWidgetProvider.notifyDataChanged(appContext)
         }
     }
 
     fun deleteTodoItem(id: String) {
         viewModelScope.launch {
             preferencesRepository.deleteTodoItem(id)
-            TodoWidgetProvider.notifyDataChanged(appContext)
+            GoalWidgetProvider.notifyDataChanged(appContext)
         }
     }
 
     fun clearCompletedTodos() {
         viewModelScope.launch {
             preferencesRepository.clearCompletedTodos()
-            TodoWidgetProvider.notifyDataChanged(appContext)
+            GoalWidgetProvider.notifyDataChanged(appContext)
         }
     }
 
@@ -549,7 +560,7 @@ class MainViewModel @Inject constructor(
 
     private fun checkHomeWidgetAttached(): Boolean {
         val manager = AppWidgetManager.getInstance(appContext) ?: return false
-        val ids = manager.getAppWidgetIds(ComponentName(appContext, TodoWidgetProvider::class.java))
+        val ids = manager.getAppWidgetIds(ComponentName(appContext, GoalWidgetProvider::class.java))
         return ids.isNotEmpty()
     }
 
@@ -557,7 +568,7 @@ class MainViewModel @Inject constructor(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
         val manager = appContext.getSystemService(AppWidgetManager::class.java) ?: return false
         if (!manager.isRequestPinAppWidgetSupported) return false
-        val provider = ComponentName(appContext, TodoWidgetProvider::class.java)
+        val provider = ComponentName(appContext, GoalWidgetProvider::class.java)
         return manager.requestPinAppWidget(provider, null, null)
     }
 }

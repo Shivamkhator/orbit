@@ -7,11 +7,18 @@
     <string name="overlay_notification_text">Active</string>
     <string name="accessibility_service_label">Orbit</string>
     <string name="accessibility_service_description">Displays Orbit above the status bar. Does not read screen content.</string>
-    <string name="todo_widget_label">Task</string>
-    <string name="todo_widget_description">Quick task list</string>
-    <string name="image_widget_label">Images</string>
-    <string name="image_widget_description">Display an image</string>
+    <string name="goal_widget_label">Goal</string>
+    <string name="goal_widget_description">Quick goal list</string>
+    <string name="memories_widget_label">Memories</string>
+    <string name="memories_widget_description">Display a memory</string>
+    <string name="stack_widget_label">Stack</string>
+    <string name="stack_widget_description">Swipeable widget stack</string>
+    <string name="pomodoro_widget_label">Pomodoro</string>
+    <string name="pomodoro_widget_description">25m focus &amp; 5m break</string>
+    <string name="dots_widget_label">Dots</string>
+    <string name="dots_widget_description">100 dots progress</string>
     <string name="shortcut_flashlight">Toggle Flashlight</string>
-    <string name="shortcut_pin_task">Add Task</string>
-    <string name="shortcut_pin_images">Add Images</string>
+    <string name="shortcut_pin_goal">Add Goal</string>
+    <string name="shortcut_pin_memories">Add Memories</string>
+    <string name="shortcut_pin_stack">Add Stack</string>
 </resources>

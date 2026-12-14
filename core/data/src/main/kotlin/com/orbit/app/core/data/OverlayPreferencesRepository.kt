@@ -441,6 +441,229 @@ class OverlayPreferencesRepository @Inject constructor(
         }
     }
 
+    suspend fun exportAllSettingsJson(): String {
+        val pos = positionOffset.first()
+        val land = landscapeOffset.first()
+        val exp = expandedOffset.first()
+        val cfg = appearanceConfig.first()
+        val cam = cameraCutout.first()
+        val gest = gestureConfig.first()
+        val toggles = eventToggles.first()
+        val prio = priorityOrder.first()
+        val shortcuts = petShortcuts.first()
+        val todos = todoItems.first()
+        val showTodo = showTodoInIsland.first()
+        val enabled = isOverlayEnabled.first()
+
+        return JSONObject().apply {
+            put("version", 1)
+            put("overlayEnabled", enabled)
+            put("showTodoInIsland", showTodo)
+            put("positionOffset", JSONObject().put("xDp", pos.xDp.toDouble()).put("yDp", pos.yDp.toDouble()))
+            put("landscapeOffset", JSONObject().put("xDp", land.xDp.toDouble()).put("yDp", land.yDp.toDouble()))
+            put("expandedOffset", JSONObject().put("xDp", exp.xDp.toDouble()).put("yDp", exp.yDp.toDouble()))
+            put("appearanceConfig", JSONObject().apply {
+                put("widthPercent", cfg.widthPercent)
+                put("compactHeightDp", cfg.compactHeightDp)
+                put("expandedWidthDp", cfg.expandedWidthDp)
+                put("expandedHeightDp", cfg.expandedHeightDp)
+                put("autoCollapseSeconds", cfg.autoCollapseSeconds)
+                put("memoryDurationSeconds", cfg.memoryDurationSeconds)
+                put("lockToCameraOrientation", cfg.lockToCameraOrientation)
+                put("chargingDisplayMode", cfg.chargingDisplayMode.name)
+                put("dualSplitEnabled", cfg.dualSplitEnabled)
+                put("dualIslandSide", cfg.dualIslandSide.name)
+                put("hideInFullscreen", cfg.hideInFullscreen)
+                put("hideOnLockScreen", cfg.hideOnLockScreen)
+                put("isAppearanceLocked", cfg.isAppearanceLocked)
+                put("darkThemeEnabled", cfg.darkThemeEnabled)
+                put("autoHideOnLowBattery", cfg.autoHideOnLowBattery)
+            })
+            put("cameraCutout", JSONObject().apply {
+                put("enabled", cam.enabled)
+                put("diameterDp", cam.diameterDp)
+                put("offsetXDp", cam.offsetXDp.toDouble())
+                put("offsetYDp", cam.offsetYDp.toDouble())
+            })
+            put("gestureConfig", JSONObject().apply {
+                put("singleTap", gest.singleTap.name)
+                put("singleTapAppPackage", gest.singleTapAppPackage.orEmpty())
+                put("doubleTap", gest.doubleTap.name)
+                put("doubleTapAppPackage", gest.doubleTapAppPackage.orEmpty())
+                put("longPress", gest.longPress.name)
+                put("longPressAppPackage", gest.longPressAppPackage.orEmpty())
+                put("hapticFeedbackEnabled", gest.hapticFeedbackEnabled)
+                put("soundFeedbackEnabled", gest.soundFeedbackEnabled)
+            })
+            put("eventToggles", JSONObject().apply {
+                put("mediaEnabled", toggles.mediaEnabled)
+                put("callsEnabled", toggles.callsEnabled)
+                put("notificationsEnabled", toggles.notificationsEnabled)
+                put("navigationEnabled", toggles.navigationEnabled)
+                put("progressEnabled", toggles.progressEnabled)
+                put("timerEnabled", toggles.timerEnabled)
+                put("screenRecordingEnabled", toggles.screenRecordingEnabled)
+                put("voiceRecordingEnabled", toggles.voiceRecordingEnabled)
+                put("chargingEnabled", toggles.chargingEnabled)
+                put("lowBatteryEnabled", toggles.lowBatteryEnabled)
+                put("flashlightEnabled", toggles.flashlightEnabled)
+                put("wifiAlertsEnabled", toggles.wifiAlertsEnabled)
+                put("mobileDataAlertsEnabled", toggles.mobileDataAlertsEnabled)
+                put("headphoneAlertsEnabled", toggles.headphoneAlertsEnabled)
+                put("ringerModeAlertsEnabled", toggles.ringerModeAlertsEnabled)
+                put("bluetoothAlertsEnabled", toggles.bluetoothAlertsEnabled)
+                put("airplaneAlertsEnabled", toggles.airplaneAlertsEnabled)
+                put("hotspotAlertsEnabled", toggles.hotspotAlertsEnabled)
+                put("vpnAlertsEnabled", toggles.vpnAlertsEnabled)
+                put("dndAlertsEnabled", toggles.dndAlertsEnabled)
+                put("adaptiveBrightnessAlertsEnabled", toggles.adaptiveBrightnessAlertsEnabled)
+                put("darkModeAlertsEnabled", toggles.darkModeAlertsEnabled)
+                put("autoRotateAlertsEnabled", toggles.autoRotateAlertsEnabled)
+                put("usbAlertsEnabled", toggles.usbAlertsEnabled)
+                put("todoEnabled", toggles.todoEnabled)
+                put("notificationAllowlistMode", toggles.notificationAllowlistMode)
+                put("filteredNotificationPackages", JSONArray(toggles.filteredNotificationPackages.toList()))
+                put("hiddenOverlayPackages", JSONArray(toggles.hiddenOverlayPackages.toList()))
+            })
+            put("priorityOrder", JSONArray(prio.map { it.name }))
+            put("petShortcuts", JSONArray(shortcuts))
+            put("todoItems", JSONArray(encodeTodoItems(todos)))
+        }.toString(2)
+    }
+
+    suspend fun importAllSettingsJson(jsonString: String): Boolean {
+        val root = runCatching { JSONObject(jsonString) }.getOrNull() ?: return false
+        return runCatching {
+            root.optJSONObject("positionOffset")?.let { o ->
+                setPositionOffset(
+                    IslandPositionOffset(
+                        xDp = o.optDouble("xDp", 0.0).toFloat(),
+                        yDp = o.optDouble("yDp", 4.0).toFloat()
+                    )
+                )
+            }
+            root.optJSONObject("landscapeOffset")?.let { o ->
+                setLandscapeOffset(
+                    IslandPositionOffset(
+                        xDp = o.optDouble("xDp", 0.0).toFloat(),
+                        yDp = o.optDouble("yDp", 4.0).toFloat()
+                    )
+                )
+            }
+            root.optJSONObject("expandedOffset")?.let { o ->
+                setExpandedOffset(
+                    IslandPositionOffset(
+                        xDp = o.optDouble("xDp", 0.0).toFloat(),
+                        yDp = o.optDouble("yDp", 6.0).toFloat()
+                    )
+                )
+            }
+            root.optJSONObject("appearanceConfig")?.let { o ->
+                setAppearanceConfig(
+                    IslandAppearanceConfig(
+                        widthPercent = o.optInt("widthPercent", IslandAppearanceConfig.DEFAULT_WIDTH_PERCENT),
+                        compactHeightDp = o.optInt("compactHeightDp", IslandAppearanceConfig.DEFAULT_COMPACT_HEIGHT_DP),
+                        expandedWidthDp = o.optInt("expandedWidthDp", IslandAppearanceConfig.DEFAULT_EXPANDED_WIDTH_DP),
+                        expandedHeightDp = o.optInt("expandedHeightDp", IslandAppearanceConfig.DEFAULT_EXPANDED_HEIGHT_DP),
+                        autoCollapseSeconds = o.optInt("autoCollapseSeconds", IslandAppearanceConfig.DEFAULT_AUTO_COLLAPSE_SECONDS),
+                        memoryDurationSeconds = o.optInt("memoryDurationSeconds", IslandAppearanceConfig.DEFAULT_MEMORY_DURATION_SECONDS),
+                        lockToCameraOrientation = o.optBoolean("lockToCameraOrientation", true),
+                        chargingDisplayMode = parseEnum(o.optString("chargingDisplayMode"), ChargingDisplayMode.ALWAYS_WHILE_CHARGING),
+                        dualSplitEnabled = o.optBoolean("dualSplitEnabled", true),
+                        dualIslandSide = parseEnum(o.optString("dualIslandSide"), DualIslandSide.LEFT),
+                        hideInFullscreen = o.optBoolean("hideInFullscreen", false),
+                        hideOnLockScreen = o.optBoolean("hideOnLockScreen", false),
+                        isAppearanceLocked = o.optBoolean("isAppearanceLocked", false),
+                        darkThemeEnabled = o.optBoolean("darkThemeEnabled", true),
+                        autoHideOnLowBattery = o.optBoolean("autoHideOnLowBattery", false)
+                    )
+                )
+            }
+            root.optJSONObject("cameraCutout")?.let { o ->
+                setCameraCutout(
+                    CameraCutoutConfig(
+                        enabled = o.optBoolean("enabled", true),
+                        diameterDp = o.optInt("diameterDp", CameraCutoutConfig.DEFAULT_DIAMETER_DP),
+                        offsetXDp = o.optDouble("offsetXDp", 0.0).toFloat(),
+                        offsetYDp = o.optDouble("offsetYDp", CameraCutoutConfig.DEFAULT_OFFSET_Y_DP.toDouble()).toFloat()
+                    )
+                )
+            }
+            root.optJSONObject("gestureConfig")?.let { o ->
+                setGestureConfig(
+                    GestureConfig(
+                        singleTap = parseGestureAction(o.optString("singleTap"), IslandGestureAction.EXPAND_OR_COLLAPSE),
+                        singleTapAppPackage = o.optString("singleTapAppPackage").takeIf { it.isNotBlank() },
+                        doubleTap = parseGestureAction(o.optString("doubleTap"), IslandGestureAction.MEDIA_PLAY_PAUSE),
+                        doubleTapAppPackage = o.optString("doubleTapAppPackage").takeIf { it.isNotBlank() },
+                        longPress = parseGestureAction(o.optString("longPress"), IslandGestureAction.OPEN_ACTIVE_APP),
+                        longPressAppPackage = o.optString("longPressAppPackage").takeIf { it.isNotBlank() },
+                        hapticFeedbackEnabled = o.optBoolean("hapticFeedbackEnabled", true),
+                        soundFeedbackEnabled = o.optBoolean("soundFeedbackEnabled", true)
+                    )
+                )
+            }
+            root.optJSONObject("eventToggles")?.let { o ->
+                val filtered = o.optJSONArray("filteredNotificationPackages")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i -> arr.optString(i).takeIf { it.isNotBlank() } }.toSet()
+                } ?: emptySet()
+                val hiddenApps = o.optJSONArray("hiddenOverlayPackages")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i -> arr.optString(i).takeIf { it.isNotBlank() } }.toSet()
+                } ?: emptySet()
+                setEventToggles(
+                    EventTogglesConfig(
+                        mediaEnabled = o.optBoolean("mediaEnabled", true),
+                        callsEnabled = o.optBoolean("callsEnabled", true),
+                        notificationsEnabled = o.optBoolean("notificationsEnabled", true),
+                        navigationEnabled = o.optBoolean("navigationEnabled", true),
+                        progressEnabled = o.optBoolean("progressEnabled", true),
+                        timerEnabled = o.optBoolean("timerEnabled", true),
+                        screenRecordingEnabled = o.optBoolean("screenRecordingEnabled", true),
+                        voiceRecordingEnabled = o.optBoolean("voiceRecordingEnabled", true),
+                        chargingEnabled = o.optBoolean("chargingEnabled", true),
+                        lowBatteryEnabled = o.optBoolean("lowBatteryEnabled", true),
+                        flashlightEnabled = o.optBoolean("flashlightEnabled", true),
+                        wifiAlertsEnabled = o.optBoolean("wifiAlertsEnabled", true),
+                        mobileDataAlertsEnabled = o.optBoolean("mobileDataAlertsEnabled", true),
+                        headphoneAlertsEnabled = o.optBoolean("headphoneAlertsEnabled", true),
+                        ringerModeAlertsEnabled = o.optBoolean("ringerModeAlertsEnabled", true),
+                        bluetoothAlertsEnabled = o.optBoolean("bluetoothAlertsEnabled", true),
+                        airplaneAlertsEnabled = o.optBoolean("airplaneAlertsEnabled", true),
+                        hotspotAlertsEnabled = o.optBoolean("hotspotAlertsEnabled", true),
+                        vpnAlertsEnabled = o.optBoolean("vpnAlertsEnabled", true),
+                        dndAlertsEnabled = o.optBoolean("dndAlertsEnabled", true),
+                        adaptiveBrightnessAlertsEnabled = o.optBoolean("adaptiveBrightnessAlertsEnabled", true),
+                        darkModeAlertsEnabled = o.optBoolean("darkModeAlertsEnabled", true),
+                        autoRotateAlertsEnabled = o.optBoolean("autoRotateAlertsEnabled", true),
+                        usbAlertsEnabled = o.optBoolean("usbAlertsEnabled", true),
+                        todoEnabled = o.optBoolean("todoEnabled", true),
+                        notificationAllowlistMode = o.optBoolean("notificationAllowlistMode", false),
+                        filteredNotificationPackages = filtered,
+                        hiddenOverlayPackages = hiddenApps
+                    )
+                )
+            }
+            root.optJSONArray("priorityOrder")?.let { arr ->
+                val parsed = (0 until arr.length()).mapNotNull { i ->
+                    ActivitySource.entries.firstOrNull { it.name == arr.optString(i) }
+                }
+                setPriorityOrder(parsed)
+            }
+            root.optJSONArray("petShortcuts")?.let { arr ->
+                val list = (0 until arr.length()).mapNotNull { i -> arr.optString(i).takeIf { it.isNotBlank() } }
+                setPetShortcuts(list)
+            }
+            if (root.has("showTodoInIsland")) {
+                setShowTodoInIsland(root.optBoolean("showTodoInIsland", true))
+            }
+            root.optJSONArray("todoItems")?.let { arr ->
+                val items = decodeTodoItems(arr.toString())
+                context.OrbitDataStore.edit { it[Keys.TODO_ITEMS_JSON] = encodeTodoItems(items) }
+            }
+            true
+        }.getOrDefault(false)
+    }
+
     private fun parseGestureAction(raw: String?, fallback: IslandGestureAction): IslandGestureAction {
         return IslandGestureAction.entries.firstOrNull { it.name == raw } ?: fallback
     }

@@ -1,9 +1,12 @@
 package com.orbit.app.core.overlay
 
+import android.app.NotificationManager
+import android.content.Intent
 import android.graphics.Bitmap
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.provider.Settings
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -57,6 +60,9 @@ import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -64,6 +70,7 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiTethering
@@ -966,6 +973,19 @@ private fun ExpandedMediaBody(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.weight(1f)
             ) {
+                val context = LocalContext.current
+                val mediaAppIcon = remember(media.packageName) {
+                    val pkg = media.packageName
+                    if (!pkg.isNullOrBlank() && pkg in setOf(
+                            "com.google.android.youtube",
+                            "com.google.android.apps.youtube.music",
+                            "com.spotify.music",
+                            "com.apple.android.music"
+                        )
+                    ) {
+                        AppShortcutIconCache.getCachedIcon(context, pkg)
+                    } else null
+                }
                 Box(
                     modifier = Modifier
                         .size(48.dp)
@@ -973,7 +993,18 @@ private fun ExpandedMediaBody(
                         .background(Color(0xFF1A1D24)),
                     contentAlignment = Alignment.Center
                 ) {
-                    MusicNoteGlyph(color = WarmEqualizerOrange, size = 24.dp)
+                    if (mediaAppIcon != null) {
+                        Image(
+                            bitmap = mediaAppIcon,
+                            contentDescription = media.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+                    } else {
+                        MusicNoteGlyph(color = WarmEqualizerOrange, size = 24.dp)
+                    }
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
@@ -1382,6 +1413,7 @@ private fun ExpandedFlashlightBody(
             Text(
                 text = when {
                     !flashlight.isOn -> "Off"
+                    flashlight.supportsBrightness && flashlight.brightnessPercent >= 100 -> "Full"
                     flashlight.supportsBrightness -> "${flashlight.brightnessPercent}%"
                     else -> "On"
                 },
@@ -1644,14 +1676,103 @@ private fun ExpandedSystemAlertBody(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (alert.subtitle.isNotBlank()) {
+                    if (alert.subtitle.isNotBlank() &&
+                        !(alert.eventType == SystemAlertType.RINGER_MODE && alert.subtitle.equals("Ringer", ignoreCase = true))
+                    ) {
                         Text(text = alert.subtitle, color = accent, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }
             CollapseCircleButton(onClick = onCollapse)
         }
+
+        if (alert.eventType == SystemAlertType.RINGER_MODE) {
+            val context = LocalContext.current
+            val audioManager = remember(context) { context.getSystemService(AudioManager::class.java) }
+            var ringerMode by remember { mutableStateOf(audioManager?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL) }
+            LaunchedEffect(audioManager) {
+                while (true) {
+                    ringerMode = audioManager?.ringerMode ?: ringerMode
+                    delay(350L)
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SoundModePill(
+                    label = "Ring",
+                    icon = Icons.Rounded.NotificationsActive,
+                    selected = ringerMode == AudioManager.RINGER_MODE_NORMAL,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    runCatching { audioManager?.ringerMode = AudioManager.RINGER_MODE_NORMAL }
+                    ringerMode = audioManager?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
+                }
+                SoundModePill(
+                    label = "Vibrate",
+                    icon = Icons.Rounded.Vibration,
+                    selected = ringerMode == AudioManager.RINGER_MODE_VIBRATE,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    runCatching { audioManager?.ringerMode = AudioManager.RINGER_MODE_VIBRATE }
+                    ringerMode = audioManager?.ringerMode ?: AudioManager.RINGER_MODE_VIBRATE
+                }
+                SoundModePill(
+                    label = "Silent",
+                    icon = Icons.Rounded.NotificationsOff,
+                    selected = ringerMode == AudioManager.RINGER_MODE_SILENT,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    val ok = runCatching {
+                        audioManager?.ringerMode = AudioManager.RINGER_MODE_SILENT
+                        true
+                    }.getOrDefault(false)
+                    if (!ok) {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }
+                    ringerMode = audioManager?.ringerMode ?: AudioManager.RINGER_MODE_SILENT
+                }
+            }
+        }
         if (showGrabber) SwipeGrabberHandle()
+    }
+}
+
+@Composable
+private fun SoundModePill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) Color.White else CircularButtonSurface)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (selected) Color.Black else Color.White,
+            modifier = Modifier.size(17.dp)
+        )
+        Text(
+            text = label,
+            color = if (selected) Color.Black else Color.White,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
     }
 }
 

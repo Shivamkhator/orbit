@@ -90,7 +90,7 @@
         </receiver>
 
         <activity
-            android:name=".widget.TodoQuickAddActivity"
+            android:name=".widget.GoalQuickAddActivity"
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"
@@ -100,24 +100,24 @@
             android:windowSoftInputMode="adjustResize" />
 
         <receiver
-            android:name=".widget.TodoWidgetProvider"
+            android:name=".widget.GoalWidgetProvider"
             android:exported="true"
-            android:label="@string/todo_widget_label">
+            android:label="@string/goal_widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/todo_widget_info" />
+                android:resource="@xml/goal_widget_info" />
         </receiver>
 
         <service
-            android:name=".widget.TodoWidgetService"
+            android:name=".widget.GoalWidgetService"
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
 
         <activity
-            android:name=".widget.ImageWidgetPickerActivity"
+            android:name=".widget.MemoriesWidgetPickerActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"
@@ -133,15 +133,82 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <receiver
-            android:name=".widget.ImageWidgetProvider"
+            android:name=".widget.MemoriesWidgetProvider"
             android:exported="true"
-            android:label="@string/image_widget_label">
+            android:label="@string/memories_widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/image_widget_info" />
+                android:resource="@xml/memories_widget_info" />
+        </receiver>
+
+        <activity
+            android:name=".widget.StackConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".widget.StackViewerActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <receiver
+            android:name=".widget.StackWidgetProvider"
+            android:exported="true"
+            android:label="@string/stack_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/stack_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.PomodoroWidgetProvider"
+            android:exported="true"
+            android:label="@string/pomodoro_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/pomodoro_widget_info" />
+        </receiver>
+
+        <activity
+            android:name=".widget.DotsConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".widget.DotsWidgetProvider"
+            android:exported="true"
+            android:label="@string/dots_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/dots_widget_info" />
         </receiver>
 
     </application>

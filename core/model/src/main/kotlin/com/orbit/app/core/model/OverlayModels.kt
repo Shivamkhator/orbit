@@ -302,5 +302,6 @@ data class IslandUiState(
     val isCalibratingExpandedPosition: Boolean = false,
     val isTemporarilyHidden: Boolean = false,
     val isKeyguardLocked: Boolean = false,
+    val isIdleLogoHidden: Boolean = false,
     val isBlankMode: Boolean = false
 )

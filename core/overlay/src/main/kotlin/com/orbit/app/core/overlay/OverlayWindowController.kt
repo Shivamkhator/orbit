@@ -96,6 +96,7 @@ class OverlayWindowController @Inject constructor(
     private var stateCollectorJob: Job? = null
     private var accessibilityWatcherJob: Job? = null
     private var activeFlashlightController: FlashlightControllerContract? = null
+    private var activeOnExpand: (() -> Unit)? = null
 
     private var lastPortraitOffset = IslandPositionOffset()
     private var lastLandscapeOffset = IslandPositionOffset()
@@ -147,6 +148,7 @@ class OverlayWindowController @Inject constructor(
     ): Boolean {
         if (composeView != null) return true
         activeFlashlightController = flashlightController
+        activeOnExpand = onExpand
 
         val accService = AccessibilityOverlayHost.service.value
         val useAccessibility = accService != null

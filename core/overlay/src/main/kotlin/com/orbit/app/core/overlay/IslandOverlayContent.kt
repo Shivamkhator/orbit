@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +70,7 @@ import com.orbit.app.core.model.IslandGestureAction
 import com.orbit.app.core.model.IslandPresentationMode
 import com.orbit.app.core.model.IslandUiState
 import com.orbit.app.core.model.LiveActivity
+import com.orbit.app.core.model.SystemAlertType
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -180,9 +182,16 @@ fun IslandOverlayContent(
     val shortcuts = uiState.petShortcuts
     val isMicRecording = activeKind == IslandVisualTarget.SCREEN_RECORD &&
         primary?.screenRecord?.isMicRecording == true
+    val isSoundSystemAlert = activeKind == IslandVisualTarget.SYSTEM_ALERT &&
+        (primary?.systemAlert?.eventType == SystemAlertType.RINGER_MODE ||
+            primary?.systemAlert?.eventType == SystemAlertType.DO_NOT_DISTURB)
+    val isPomodoro = primary?.id?.value == "pomodoro:timer"
     val canExpand = !uiState.isKeyguardLocked &&
         !isMicRecording &&
-        activeKind != IslandVisualTarget.TODO
+        !isPomodoro &&
+        activeKind != IslandVisualTarget.TODO &&
+        activeKind != IslandVisualTarget.PROGRESS &&
+        (activeKind != IslandVisualTarget.SYSTEM_ALERT || isSoundSystemAlert)
     val isExpanded = uiState.presentationMode == IslandPresentationMode.EXPANDED && canExpand
 
     var starExcited by remember { mutableStateOf(false) }
@@ -309,8 +318,18 @@ fun IslandOverlayContent(
         onVisualExpandActiveChanged(visualExpandActive)
     }
 
-    val verticalRubberY = remember { Animatable(0f) }
-    val horizontalNudgeX = remember { Animatable(0f) }
+    var verticalRubberY by remember { mutableFloatStateOf(0f) }
+    var horizontalNudgeX by remember { mutableFloatStateOf(0f) }
+    val animatedVerticalRubberY by animateFloatAsState(
+        targetValue = verticalRubberY,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+        label = "verticalRubberY"
+    )
+    val animatedHorizontalNudgeX by animateFloatAsState(
+        targetValue = horizontalNudgeX,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+        label = "horizontalNudgeX"
+    )
 
     val compactCorner = (compactTargetHeight / 2f).coerceAtLeast(15.dp)
     val pillShape = RoundedCornerShape(compactCorner)
@@ -401,17 +420,16 @@ fun IslandOverlayContent(
     val latestGestures by rememberUpdatedState(gestures)
 
     val gestureModifier = Modifier.pointerInput(Unit) {
-        val slopPx = (viewConfig.touchSlop * 0.75f).coerceAtLeast(with(density) { 10.dp.toPx() })
-        val tapSlopPx = with(density) { 12.dp.toPx() }
+        val slopPx = (viewConfig.touchSlop * 0.9f).coerceAtLeast(with(density) { 14.dp.toPx() })
+        val tapSlopPx = with(density) { 14.dp.toPx() }
         val collapseThresholdPx = with(density) { 16.dp.toPx() }
         val flickDyPx = with(density) { 2.5.dp.toPx() }
         val expandThresholdPx = with(density) { 16.dp.toPx() }
-        val horizontalSwipePx = with(density) { 14.dp.toPx() }
+        val horizontalSwipePx = with(density) { 16.dp.toPx() }
         val maxRubberPx = with(density) { 10.dp.toPx() }
         val minValidTapMs = 8L
         val longPressMs = 460L
-        val doubleTapWindowMs = 230L
-        val tapCooldownMs = 150L
+        val doubleTapWindowMs = 180L
 
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -456,7 +474,7 @@ fun IslandOverlayContent(
                     val landNow = latestIsLandscape
                     val canExpNow = latestCanExpand
                     val quickHorizontalFlick = lockMode == 0 &&
-                        ((!expNow && totalDx <= -horizontalSwipePx) || (expNow && landNow && abs(totalDx) >= horizontalSwipePx)) &&
+                        ((!expNow && abs(totalDx) >= horizontalSwipePx) || (expNow && landNow && abs(totalDx) >= horizontalSwipePx)) &&
                         abs(totalDx) > abs(totalDy)
 
                     if (lockMode == 2 || quickHorizontalFlick) {
@@ -464,21 +482,17 @@ fun IslandOverlayContent(
                         if (expNow && landNow && abs(totalDx) >= horizontalSwipePx) {
                             performFeedback(IslandFeedbackEvent.COLLAPSE)
                             onCollapse()
-                        } else if (!expNow && totalDx <= -horizontalSwipePx) {
+                        } else if (!expNow && abs(totalDx) >= horizontalSwipePx) {
                             performFeedback(IslandFeedbackEvent.EVENT_SWITCH)
+                            val deltaDir = if (totalDx < 0f) 1 else -1
                             if (latestActiveList.isNotEmpty()) {
-                                swipeDirection = 1
-                                onCycleActivity(1)
+                                swipeDirection = deltaDir
+                                onCycleActivity(deltaDir)
                             } else {
                                 starExcited = true
                             }
                         }
-                        coroutineScope.launch {
-                            horizontalNudgeX.animateTo(
-                                targetValue = 0f,
-                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
-                            )
-                        }
+                        horizontalNudgeX = 0f
                     } else if (lockMode == 1) {
                         change.consume()
                         val quickUpFlick = expNow && !landNow && totalDy < -6f && lastStepDy < -flickDyPx
@@ -489,12 +503,7 @@ fun IslandOverlayContent(
                             performFeedback(IslandFeedbackEvent.EXPAND)
                             onExpand()
                         }
-                        coroutineScope.launch {
-                            verticalRubberY.animateTo(
-                                targetValue = 0f,
-                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
-                            )
-                        }
+                        verticalRubberY = 0f
                     } else if (!longPressTriggered && lockMode == 0) {
                         // Strict tap validation (no accidental palm/edge brushes)
                         val isStrictTap = maxTravelPx <= tapSlopPx &&
@@ -519,7 +528,7 @@ fun IslandOverlayContent(
                                     lastTapUpTimeMs = 0L
                                     lastTapActionTimeMs = now
                                     handleDoubleTap()
-                                } else if ((now - lastTapActionTimeMs) >= tapCooldownMs) {
+                                } else {
                                     lastTapUpTimeMs = now
                                     pendingSingleTapJob?.cancel()
                                     pendingSingleTapJob = coroutineScope.launch {
@@ -539,8 +548,8 @@ fun IslandOverlayContent(
                 if (lockMode == 0) {
                     val absX = abs(totalDx)
                     val absY = abs(totalDy)
-                    // Compact pill: only left-swipe. Expanded card: horizontal in landscape, up in portrait.
-                    val allowHoriz = (!latestIsExpanded && totalDx < 0f) || (latestIsExpanded && latestIsLandscape)
+                    // Compact pill: left or right swipe cycles events. Expanded card: horizontal in landscape, up in portrait.
+                    val allowHoriz = !latestIsExpanded || latestIsLandscape
                     val allowVert = (latestIsExpanded && !latestIsLandscape && totalDy < 0f) || (!latestIsExpanded && latestCanExpand && totalDy > 0f)
                     if (allowHoriz && absX > slopPx && absX >= absY) {
                         lockMode = 2
@@ -553,16 +562,14 @@ fun IslandOverlayContent(
 
                 if (lockMode == 1) {
                     change.consume()
-                    val rubber = (totalDy * 0.28f).coerceIn(-maxRubberPx, maxRubberPx * 0.45f)
-                    coroutineScope.launch { verticalRubberY.snapTo(rubber) }
+                    verticalRubberY = (totalDy * 0.28f).coerceIn(-maxRubberPx, maxRubberPx * 0.45f)
                 } else if (lockMode == 2) {
                     change.consume()
-                    val nudge = if (latestIsExpanded) {
+                    horizontalNudgeX = if (latestIsExpanded) {
                         (totalDx * 0.35f).coerceIn(-maxRubberPx * 2f, maxRubberPx * 2f)
                     } else {
-                        (totalDx * 0.30f).coerceIn(-maxRubberPx, 0f)
+                        (totalDx * 0.30f).coerceIn(-maxRubberPx, maxRubberPx)
                     }
-                    coroutineScope.launch { horizontalNudgeX.snapTo(nudge) }
                 }
             }
         }
@@ -605,12 +612,8 @@ fun IslandOverlayContent(
                             onCollapse()
                         }
                     }
-                    coroutineScope.launch {
-                        horizontalNudgeX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 420f))
-                    }
-                    coroutineScope.launch {
-                        verticalRubberY.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 420f))
-                    }
+                        horizontalNudgeX = 0f
+                        verticalRubberY = 0f
                     break
                 }
 
@@ -626,12 +629,10 @@ fun IslandOverlayContent(
 
                 if (lockMode == 1) {
                     change.consume()
-                    val rubber = (totalDy * 0.28f).coerceIn(-maxRubberPx, 0f)
-                    coroutineScope.launch { verticalRubberY.snapTo(rubber) }
+                    verticalRubberY = (totalDy * 0.28f).coerceIn(-maxRubberPx, 0f)
                 } else if (lockMode == 2) {
                     change.consume()
-                    val nudge = (totalDx * 0.35f).coerceIn(-maxRubberPx * 2f, maxRubberPx * 2f)
-                    coroutineScope.launch { horizontalNudgeX.snapTo(nudge) }
+                    horizontalNudgeX = (totalDx * 0.35f).coerceIn(-maxRubberPx * 2f, maxRubberPx * 2f)
                 }
             }
         }
@@ -670,8 +671,8 @@ fun IslandOverlayContent(
                         modifier = Modifier
                             .offset {
                                 IntOffset(
-                                    x = horizontalNudgeX.value.roundToInt(),
-                                    y = verticalRubberY.value.roundToInt()
+                                    x = animatedHorizontalNudgeX.roundToInt(),
+                                    y = animatedVerticalRubberY.roundToInt()
                                 )
                             }
                             .size(width = animatedCompactWidth, height = animatedCompactHeight)
@@ -696,6 +697,7 @@ fun IslandOverlayContent(
                             cameraCutout = cameraCutout,
                             petExcited = starExcited,
                             isKeyguardLocked = uiState.isKeyguardLocked,
+                            isIdleLogoHidden = uiState.isIdleLogoHidden,
                             slideDirection = swipeDirection
                         )
                     }
@@ -705,8 +707,8 @@ fun IslandOverlayContent(
                             .size(width = earSlotWidth, height = animatedCompactHeight)
                             .offset {
                                 IntOffset(
-                                    x = horizontalNudgeX.value.roundToInt(),
-                                    y = verticalRubberY.value.roundToInt()
+                                    x = animatedHorizontalNudgeX.roundToInt(),
+                                    y = animatedVerticalRubberY.roundToInt()
                                 )
                             }
                             .graphicsLayer { alpha = earAlpha },
@@ -746,8 +748,8 @@ fun IslandOverlayContent(
                             .offset {
                                 IntOffset(
                                     x = (if (showCompactPill) with(density) { uiState.expandedOffset.xDp.dp.roundToPx() } else 0) +
-                                        horizontalNudgeX.value.roundToInt(),
-                                    y = verticalRubberY.value.roundToInt()
+                                        animatedHorizontalNudgeX.roundToInt(),
+                                    y = animatedVerticalRubberY.roundToInt()
                                 )
                             }
                             .size(width = expandedWidthDp.dp, height = singleCardHeight)
@@ -841,8 +843,8 @@ fun IslandOverlayContent(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .offset(
-                        x = cameraOffsetX + horizontalNudgeX.value.roundToInt().dp,
-                        y = cameraLocalCenterY + verticalRubberY.value.roundToInt().dp
+                        x = cameraOffsetX + animatedHorizontalNudgeX.roundToInt().dp,
+                        y = cameraLocalCenterY + animatedVerticalRubberY.roundToInt().dp
                     )
                     .size(cameraCutout.diameterDp.dp)
                     .clip(CircleShape)
@@ -861,7 +863,7 @@ fun IslandOverlayContent(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .offset(
-                        x = cameraOffsetX + horizontalNudgeX.value.roundToInt().dp,
+                        x = cameraOffsetX + animatedHorizontalNudgeX.roundToInt().dp,
                         y = cameraLocalCenterY
                     )
                     .size(cameraCutout.diameterDp.dp)

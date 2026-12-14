@@ -83,6 +83,12 @@ class ActivityCoordinator : ActivityEventSink {
         }
     }
 
+    suspend fun setIdleLogoHidden(hidden: Boolean) {
+        mutex.withLock {
+            _uiState.update { it.copy(isIdleLogoHidden = hidden) }
+        }
+    }
+
     suspend fun updateAppearanceConfig(config: IslandAppearanceConfig) {
         val safe = config.clamped()
         mutex.withLock {

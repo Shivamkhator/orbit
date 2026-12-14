@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -12,8 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -46,11 +47,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import com.orbit.app.core.designsystem.OrbitColors
 import com.orbit.app.core.designsystem.OrbitTheme
 import com.orbit.app.ui.AppearanceScreen
 import com.orbit.app.ui.EventsScreen
@@ -195,6 +200,8 @@ class MainActivity : ComponentActivity() {
                                     onAutoHideOnLowBatteryChange = viewModel::updateAutoHideOnLowBattery,
                                     onChargingDisplayModeChange = viewModel::updateChargingDisplayMode,
                                     onEventTogglesChange = viewModel::updateEventToggles,
+                                    onExportSettings = viewModel::exportSettingsJson,
+                                    onImportSettings = viewModel::importSettingsJson,
                                     onResetAppearance = viewModel::resetAppearanceConfig
                                 )
                             }
@@ -203,11 +210,21 @@ class MainActivity : ComponentActivity() {
                         OrbitFloatingPillBar(
                             selected = selectedTab,
                             tabs = tabs,
+                            isAppearanceLocked = uiState.appearanceConfig.isAppearanceLocked,
                             onSelect = { tab ->
                                 val idx = tabs.indexOf(tab)
                                 if (idx >= 0) {
                                     scope.launch { pagerState.animateScrollToPage(idx) }
                                 }
+                            },
+                            onToggleAppearanceLock = {
+                                val nextLocked = !uiState.appearanceConfig.isAppearanceLocked
+                                viewModel.updateAppearanceLocked(nextLocked)
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    if (nextLocked) "Settings locked" else "Settings unlocked",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             },
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
@@ -273,7 +290,9 @@ class MainActivity : ComponentActivity() {
 private fun OrbitFloatingPillBar(
     selected: AppTab,
     tabs: List<AppTab>,
+    isAppearanceLocked: Boolean,
     onSelect: (AppTab) -> Unit,
+    onToggleAppearanceLock: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -299,18 +318,36 @@ private fun OrbitFloatingPillBar(
                         .size(48.dp)
                         .clip(CircleShape)
                         .background(if (isSelected) Color.White else Color.Transparent)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            role = Role.Tab
-                        ) { onSelect(tab) }
+                        .semantics { contentDescription = tab.label }
+                        .pointerInput(tab, isSelected) {
+                            detectTapGestures(
+                                onTap = { onSelect(tab) },
+                                onDoubleTap = {
+                                    if (tab == AppTab.APPEARANCE && isSelected) {
+                                        onToggleAppearanceLock()
+                                    } else {
+                                        onSelect(tab)
+                                    }
+                                },
+                                onLongPress = {
+                                    if (tab == AppTab.APPEARANCE && isSelected) {
+                                        onToggleAppearanceLock()
+                                    }
+                                }
+                            )
+                        }
                         .testTag(tab.tag),
                     contentAlignment = Alignment.Center
                 ) {
+                    val iconTint = when {
+                        tab == AppTab.APPEARANCE && isAppearanceLocked -> Color(0xFF6B7280)
+                        isSelected -> Color(0xFF14161B)
+                        else -> Color(0xFF9EA4B3)
+                    }
                     Icon(
                         imageVector = icon,
                         contentDescription = tab.label,
-                        tint = if (isSelected) Color(0xFF14161B) else Color(0xFF9EA4B3),
+                        tint = iconTint,
                         modifier = Modifier.size(22.dp)
                     )
                 }

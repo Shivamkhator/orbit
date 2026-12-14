@@ -8,10 +8,10 @@ Orbit brings a responsive, privacy-first **Dynamic Island** (**Orbital Path**) e
 
 ## Download
 
-- **[Download app-release.apk](release/app-release.apk)** (Android 14+, 2.82 MB)
+- **[Download Orbit.apk](release/Orbit.apk)** (Android 14+, 2.93 MB)
 
 ### Quick Install on Phone
-1. Download and open `app-release.apk` on your Android device.
+1. Download and open `Orbit.apk` on your Android device.
 2. Allow **"Install unknown apps"** when prompted.
 3. Complete the guided onboarding steps inside Orbit:
    - **Orbital Path (Accessibility Service)** — Required to anchor the Dynamic Island cleanly above the status bar and support system actions like Screenshot and Lock Screen.
@@ -24,24 +24,27 @@ Orbit brings a responsive, privacy-first **Dynamic Island** (**Orbital Path**) e
 
 ## Key Features
 
-- **Orbital Path (Dynamic Island):** Pure OLED dark floating capsule with camera-cutout avoidance, dual-island split support, and a Night Sky idle mode that auto-hides after 7 seconds to prevent OLED burn-in.
+- **Orbital Path:** Dark floating capsule with camera-cutout avoidance, **Night Sky** idle mode that auto-hides after 7 seconds to prevent OLED burn-in, and left/right swipe event cycling.
 - **Unified Gestures:**
-  - **Double Tap** expands any item (Night Sky, Calls, Battery, Maps, Media, Flashlight, Timers, Notifications).
+  - **Double Tap** expands any expandable item (Night Sky, Calls, Battery, Maps, Media, Flashlight, Timers, Sound Mode, Notifications).
   - **Single Tap** controls quick-toggle items directly (**Play / Pause** on Media, **Toggle** on Flashlight).
   - **Hold** opens the active app (Battery settings for Charging, Orbit for Night Sky, or the source app/notification).
   - **Swipe to Dismiss (Expanded):** Bottom-to-up in Portrait, Left/Right in Landscape.
 - **Real-Time Events:** Calls (with pickup-only call timer and in-call Speaker/Mute controls), Media playback, Navigation, Timers, Deliveries, Charging, Screen/Voice Recording, Flashlight, and System alerts (Wi-Fi, Mobile Data, Bluetooth, Hotspot, Sound mode, DND, USB, etc.).
-- **Shortcuts (Apps & System):** Pin up to 4 favorite apps or system quick actions (QR Scanner, Screenshot, Lock Screen, Auto Brightness, Dark Mode, Mobile Data, Wi-Fi, Bluetooth, Flashlight, Sound Mode, DND, Hotspot) inside Orbital Path.
+- **Shortcuts (Apps & System):** Pin up to 4 favorite apps or system quick actions (QR Scanner, Screenshot, Lock Screen, Auto Brightness, Dark Mode, Mobile Data, Wi-Fi, Bluetooth, Flashlight, Sound Mode, DND, Hotspot) inside Orbital Path and Stack.
 - **Home-Screen Widgets:**
-  - **Task Widget:** Pitch-black task list with quick-add, completion toggle, swipe/delete with 7-second **Undo** and 5-second **Redo**, and live preview.
-  - **Images Widget:** Minimal photo frame widget with instant image selection.
-- **Customizable Companion UI:** Light and Dark app themes (while Orbital Path remains pure OLED dark), Config (position & camera cutout), Size, and Visibility rules (Auto-close, Hide in fullscreen, Hide while charging, Low battery alerts, Auto-hide on low battery, and per-app hide list).
+  - **Goal Widget (`4×2`, vertically resizable):** Pitch-black goal list with quick-add, completion toggle, delete with 7-second **Undo** and 5-second **Redo**, and Orbital Path expand button.
+  - **Memories Widget:** Minimal photo frame widget with instant image selection.
+  - **Stack Widget (`1×1`):** Compact launcher icon that opens a swipeable card stack with your selected **Shortcuts** first followed by up to 4 phone widgets (`AppWidgetHost`) via an alphabetical app-grouped picker.
+  - **Pomodoro Widget (`2×2`):** 25-minute Focus and 5-minute Break timer with rotating hourglass, scholar's cap / coffee cup phase icons, and live red/green Orbital Path sync.
+  - **Dots Widget (`2×2`):** `10×10` (100 dots) progress grid supporting **Daily**, **Weekly**, **Monthly**, and **Yearly** timelines.
+- **Customizable Companion UI:** Light and Dark app themes (while Orbital Path remains pure OLED dark), Config (position & camera cutout), Size, Visibility rules (Auto-close, Hide in fullscreen, Hide while charging, Low battery alerts, Auto-hide on low battery, and per-app hide list), Settings lock (double-tap/hold Settings tab icon), and full JSON backup/restore (`orbit_settings.json`).
 
 ---
 
 ## Core Principles
 
-- **100% On-Device & Privacy-First:** Runs locally with **zero `INTERNET` permission** — your notifications, media, tasks, and shortcuts never leave your device.
+- **100% On-Device & Privacy-First:** Runs locally with **zero `INTERNET` permission** — your notifications, media, goals, and shortcuts never leave your device.
 - **Modular Architecture:** Clean separation across `:core:model`, `:core:activity`, `:core:data`, `:core:events`, `:core:overlay`, `:core:designsystem`, and `:app`.
 - **Hardware-Aware:** Supports `DisplayCutout` calibration, portrait/landscape profiles, and OEM battery-survival guidance.
 
