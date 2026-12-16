@@ -416,34 +416,35 @@ fun EventsScreen(
             }
         }
 
-        // Shortcuts (Apps & System)
+        // Shortcuts (Apps & System) — always expanded
         CollapsibleDrawerCard(
             title = "Shortcuts",
             summaryText = if (state.petShortcuts.isEmpty()) "" else "${state.petShortcuts.size}/${IslandAppearanceConfig.MAX_PET_SHORTCUTS}",
-            expanded = openHomeSection == "shortcuts",
-            onToggle = {
-                openHomeSection = if (openHomeSection == "shortcuts") null else "shortcuts"
-            },
+            expanded = true,
+            collapsible = false,
+            onToggle = {},
             headerTag = "drawer_app_shortcuts",
             actionIcon = if (state.petShortcuts.isNotEmpty()) Icons.Rounded.DeleteOutline else null,
+            actionIconTint = Color(0xFFEF4444),
             actionContentDescription = "Clear shortcuts",
             onAction = onClearPetShortcuts,
-            usePencilIcon = true,
-            showPencilWhenCollapsed = state.petShortcuts.isEmpty(),
-            expandedTrailingIcon = Icons.Rounded.Extension,
+            usePencilIcon = false,
             leadingIcon = Icons.AutoMirrored.Rounded.Shortcut,
             iconTint = OrbitColors.Azure
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 16.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 if (state.petShortcuts.isNotEmpty()) {
                     Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         state.petShortcuts.forEach { entry ->
                             val quickAction = OrbitQuickAction.fromShortcutKey(entry)
@@ -451,7 +452,7 @@ fun EventsScreen(
                                 val (qIcon, qTint) = quickActionIconAndTint(quickAction)
                                 Box(
                                     modifier = Modifier
-                                        .size(32.dp)
+                                        .size(52.dp)
                                         .clip(CircleShape)
                                         .background(chipBg),
                                     contentAlignment = Alignment.Center
@@ -460,7 +461,7 @@ fun EventsScreen(
                                         imageVector = qIcon,
                                         contentDescription = quickAction.label,
                                         tint = qTint,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(28.dp)
                                     )
                                 }
                             } else {
@@ -470,16 +471,16 @@ fun EventsScreen(
                                     Image(
                                         bitmap = iconBitmap,
                                         contentDescription = app.label,
-                                        contentScale = ContentScale.Fit,
+                                        contentScale = ContentScale.Crop,
                                         modifier = Modifier
-                                            .size(32.dp)
+                                            .size(52.dp)
                                             .clip(CircleShape)
                                             .background(chipBg)
                                     )
                                 } else {
                                     Box(
                                         modifier = Modifier
-                                            .size(32.dp)
+                                            .size(52.dp)
                                             .clip(CircleShape)
                                             .background(chipBg),
                                         contentAlignment = Alignment.Center
@@ -487,7 +488,7 @@ fun EventsScreen(
                                         Text(
                                             text = (app?.label ?: entry.substringAfterLast('.')).take(1).uppercase(),
                                             color = titleColor,
-                                            fontSize = 12.sp,
+                                            fontSize = 18.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -562,7 +563,7 @@ fun EventsScreen(
         val enabledTotal = countEnabledActivities(t) + countEnabledSystem(t)
         CollapsibleDrawerCard(
             title = "Activities",
-            summaryText = "$enabledTotal/22",
+            summaryText = "$enabledTotal/20",
             expanded = openHomeSection == "activities",
             onToggle = {
                 openHomeSection = if (openHomeSection == "activities") null else "activities"
@@ -580,7 +581,7 @@ fun EventsScreen(
                 // Level-2 Drawer 1: Events (priority list + event toggles)
                 CollapsibleDrawerCard(
                     title = "Events",
-                    summaryText = "${countEnabledActivities(t)}/9",
+                    summaryText = "${countEnabledActivities(t)}/7",
                     expanded = openActivitySection == "events",
                     onToggle = {
                         openActivitySection = if (openActivitySection == "events") null else "events"
@@ -690,88 +691,9 @@ fun EventsScreen(
                                 onMoveDown = { onMovePriority(source, 1) },
                                 onCheckedChange = { onEventTogglesChange(t.copy(chargingEnabled = it)) }
                             )
-                            ActivitySource.TODO -> PriorityCustomToggleRow(
-                                rank = index + 1,
-                                total = state.priorityOrder.size,
-                                title = "Goals in Orbital Path",
-                                checked = t.todoEnabled,
-                                accent = OrbitColors.Honey,
-                                icon = { c ->
-                                    Icon(
-                                        imageVector = Icons.Rounded.CheckCircle,
-                                        contentDescription = null,
-                                        tint = c,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                onMoveUp = { onMovePriority(source, -1) },
-                                onMoveDown = { onMovePriority(source, 1) },
-                                onCheckedChange = { onEventTogglesChange(t.copy(todoEnabled = it)) }
-                            )
-                            ActivitySource.SYSTEM, ActivitySource.PLUGIN -> Column(modifier = Modifier.fillMaxWidth()) {
-                                PriorityCustomToggleRow(
-                                    rank = index + 1,
-                                    total = state.priorityOrder.size,
-                                    title = "Flashlight",
-                                    checked = t.flashlightEnabled,
-                                    accent = OrbitColors.Honey,
-                                    icon = { c ->
-                                        FlashlightGlyph(
-                                            color = c,
-                                            size = 16.dp,
-                                            isOn = state.flashlight.isOn
-                                        )
-                                    },
-                                    extraChipIcon = if (t.flashlightEnabled && state.flashlight.isAvailable) {
-                                        Icons.Rounded.PowerSettingsNew
-                                    } else null,
-                                    onExtraChipClick = if (t.flashlightEnabled && state.flashlight.isAvailable) {
-                                        onToggleFlashlight
-                                    } else null,
-                                    extraChipContentDescription = if (state.flashlight.isOn) "Turn off flashlight" else "Turn on flashlight",
-                                    extraChipTag = "home_flashlight_toggle",
-                                    extraChipActive = state.flashlight.isOn,
-                                    onMoveUp = { onMovePriority(source, -1) },
-                                    onMoveDown = { onMovePriority(source, 1) },
-                                    onCheckedChange = { onEventTogglesChange(t.copy(flashlightEnabled = it)) }
-                                )
-                                if (t.flashlightEnabled && state.flashlight.isOn && state.flashlight.supportsBrightness) {
-                                    RulerTickSlider(
-                                        value = state.flashlight.brightnessPercent.toFloat(),
-                                        onValueChange = { onFlashlightBrightnessChange(it.roundToInt()) },
-                                        valueRange = 0f..100f,
-                                        step = 1f,
-                                        tickCount = 41,
-                                        height = 50.dp,
-                                        activeColor = Color(0xFFFF9F0A),
-                                        inactiveColor = Color(0xFF333640),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                                            .testTag("home_flashlight_slider")
-                                    )
-                                }
-                                HorizontalDivider(color = dividerColor)
-                                VectorEventToggleRow(
-                                    title = "Screen recording",
-                                    checked = t.screenRecordingEnabled,
-                                    accent = OrbitColors.Coral,
-                                    vector = Icons.Rounded.FiberManualRecord,
-                                    leadingIndent = true
-                                ) {
-                                    onEventTogglesChange(t.copy(screenRecordingEnabled = it))
-                                }
-                                HorizontalDivider(color = dividerColor)
-                                VectorEventToggleRow(
-                                    title = "Voice recordings",
-                                    checked = t.voiceRecordingEnabled,
-                                    accent = OrbitColors.Coral,
-                                    vector = Icons.Rounded.Mic,
-                                    leadingIndent = true
-                                ) {
-                                    onEventTogglesChange(t.copy(voiceRecordingEnabled = it))
-                                }
-                            }
+                            ActivitySource.TODO,
+                            ActivitySource.SYSTEM,
+                            ActivitySource.PLUGIN -> Unit
                         }
                     }
                 }
@@ -819,6 +741,10 @@ fun EventsScreen(
                     HorizontalDivider(color = subDividerColor)
                     SystemIconToggleRow("Sound mode", SystemAlertType.RINGER_MODE, OrbitColors.Honey, t.ringerModeAlertsEnabled, stateHint = "Vibrate", tag = "event_ringer_switch") {
                         onEventTogglesChange(t.copy(ringerModeAlertsEnabled = it))
+                    }
+                    HorizontalDivider(color = subDividerColor)
+                    SystemIconToggleRow("Switch to vibrate", SystemAlertType.RINGER_MODE, OrbitColors.Honey, t.autoVibrateOnDnd, stateHint = "Vibrate", leadingIndent = true) {
+                        onEventTogglesChange(t.copy(autoVibrateOnDnd = it))
                     }
                     HorizontalDivider(color = subDividerColor)
                     SystemIconToggleRow("Do Not Disturb", SystemAlertType.DO_NOT_DISTURB, Color(0xFFC084FC), t.dndAlertsEnabled) {
@@ -1237,9 +1163,11 @@ internal fun CollapsibleDrawerCard(
     summaryText: String,
     expanded: Boolean,
     onToggle: () -> Unit,
+    collapsible: Boolean = true,
     headerTag: String? = null,
     actionLabel: String? = null,
     actionIcon: ImageVector? = null,
+    actionIconTint: Color? = null,
     actionContentDescription: String? = null,
     actionEnabled: Boolean = true,
     onAction: (() -> Unit)? = null,
@@ -1272,7 +1200,7 @@ internal fun CollapsibleDrawerCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(role = Role.Button, onClick = onToggle)
+                    .then(if (collapsible) Modifier.clickable(role = Role.Button, onClick = onToggle) else Modifier)
                     .padding(horizontal = 16.dp, vertical = 14.dp)
                     .then(if (headerTag != null) Modifier.testTag(headerTag) else Modifier),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1333,7 +1261,7 @@ internal fun CollapsibleDrawerCard(
                             Icon(
                                 imageVector = actionIcon,
                                 contentDescription = actionContentDescription ?: actionLabel,
-                                tint = if (actionEnabled) OrbitColors.Honey else mutedColor,
+                                tint = if (actionEnabled) (actionIconTint ?: OrbitColors.Honey) else mutedColor,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -1370,7 +1298,7 @@ internal fun CollapsibleDrawerCard(
                                 )
                             }
                         }
-                    } else {
+                    } else if (collapsible) {
                         Icon(
                             imageVector = Icons.Rounded.KeyboardArrowDown,
                             contentDescription = null,
@@ -1389,7 +1317,9 @@ internal fun CollapsibleDrawerCard(
                 exit = shrinkVertically(tween(220)) + fadeOut(tween(140))
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    HorizontalDivider(color = dividerColor)
+                    if (collapsible) {
+                        HorizontalDivider(color = dividerColor)
+                    }
                     content()
                 }
             }
@@ -1623,9 +1553,7 @@ private fun countEnabledActivities(t: EventTogglesConfig): Int =
         t.navigationEnabled,
         t.progressEnabled,
         t.timerEnabled,
-        t.screenRecordingEnabled,
-        t.chargingEnabled,
-        t.flashlightEnabled
+        t.chargingEnabled
     ).count { it }
 
 private fun countEnabledSystem(t: EventTogglesConfig): Int =

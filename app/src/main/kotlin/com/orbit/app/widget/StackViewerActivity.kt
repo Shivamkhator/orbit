@@ -2,6 +2,7 @@ package com.orbit.app.widget
 
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
 import android.os.Bundle
 import android.view.ViewGroup
@@ -14,19 +15,23 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.FlashlightOn
@@ -40,9 +45,11 @@ import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,15 +80,36 @@ class StackViewerActivity : ComponentActivity() {
 
     private var stackWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
     private val refreshTick = mutableIntStateOf(0)
+    private val cachedHostViews = mutableMapOf<Int, AppWidgetHostView>()
 
     override fun onDestroy() {
         super.onDestroy()
+        cachedHostViews.clear()
         runCatching { OrbitAppWidgetHost.host(this).stopListening() }
     }
 
     override fun onResume() {
         super.onResume()
         refreshTick.intValue += 1
+    }
+
+    private fun resolveWidgetSizeDp(hostedId: Int, info: AppWidgetProviderInfo): Pair<Int, Int> {
+        val custom = OrbitAppWidgetHost.getHostedWidgetSize(this, hostedId)
+        val cellW = custom?.first ?: (if (info.targetCellWidth > 0) {
+            info.targetCellWidth
+        } else {
+            ((info.minWidth + 30) / 70).coerceAtLeast(1)
+        }).coerceIn(1, 5)
+
+        val cellH = custom?.second ?: (if (info.targetCellHeight > 0) {
+            info.targetCellHeight
+        } else {
+            ((info.minHeight + 30) / 70).coerceAtLeast(1)
+        }).coerceIn(1, 5)
+
+        val wDp = (cellW * 72).coerceIn(90, 360)
+        val hDp = (cellH * 72).coerceIn(90, 380)
+        return wDp to hDp
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -114,8 +142,10 @@ class StackViewerActivity : ComponentActivity() {
             runBlocking { ep.preferencesRepository().petShortcuts.first() }
         }.getOrDefault(emptyList())
 
+        val sourceBounds = intent?.sourceBounds
         setContent {
             OrbitTheme(darkTheme = true) {
+                val density = LocalDensity.current
                 val tick = refreshTick.intValue
                 val hostedIds by remember(tick) {
                     mutableStateOf(OrbitAppWidgetHost.getHostedWidgetIds(this, stackWidgetId))
@@ -127,71 +157,171 @@ class StackViewerActivity : ComponentActivity() {
                     val hasShortcutsPage = shortcuts.isNotEmpty()
                     val totalPages = (if (hasShortcutsPage) 1 else 0) + hostedIds.size
                     val manager = remember { AppWidgetManager.getInstance(this@StackViewerActivity) }
-                    val pagerState = rememberPagerState(pageCount = { totalPages })
+                    var currentPage by remember(totalPages) { mutableIntStateOf(0) }
+                    val safePage = currentPage.coerceIn(0, (totalPages - 1).coerceAtLeast(0))
 
-                    val isShortcutsCurrent = hasShortcutsPage && pagerState.currentPage == 0
+                    val isShortcutsCurrent = hasShortcutsPage && safePage == 0
                     val cardWidthDp: Int
                     val cardHeightDp: Int
                     if (isShortcutsCurrent) {
-                        cardWidthDp = 210
-                        cardHeightDp = 210
+                        cardWidthDp = 170
+                        cardHeightDp = 170
                     } else {
-                        val widgetIdx = pagerState.currentPage - (if (hasShortcutsPage) 1 else 0)
+                        val widgetIdx = safePage - (if (hasShortcutsPage) 1 else 0)
                         val currentId = hostedIds.getOrNull(widgetIdx)
                         val currentInfo = currentId?.let { manager.getAppWidgetInfo(it) }
-                        val cellW = (currentInfo?.targetCellWidth ?: 2).coerceIn(1, 4)
-                        val cellH = (currentInfo?.targetCellHeight ?: 2).coerceIn(1, 4)
-                        cardWidthDp = (cellW * 85).coerceIn(180, 340)
-                        cardHeightDp = (cellH * 85).coerceIn(180, 340)
+                        val (wDp, hDp) = if (currentId != null && currentInfo != null) {
+                            resolveWidgetSizeDp(currentId, currentInfo)
+                        } else {
+                            (170 to 170)
+                        }
+                        cardWidthDp = wDp
+                        cardHeightDp = hDp
                     }
 
-                    Box(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(Color.Black.copy(alpha = 0.6f))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
-                            ) { finish() },
-                        contentAlignment = Alignment.Center
+                            ) { finish() }
                     ) {
-                        HorizontalPager(
-                            state = pagerState,
+                        val totalPopupHeightDp = cardHeightDp.dp
+                        val maxTopDp = (maxHeight - totalPopupHeightDp - 140.dp).coerceAtLeast(24.dp)
+                        val topPaddingDp = if (sourceBounds != null) {
+                            val centerYDp = with(density) { sourceBounds.centerY().toDp() }
+                            (centerYDp - totalPopupHeightDp / 2).coerceIn(24.dp, maxTopDp)
+                        } else {
+                            ((maxHeight - totalPopupHeightDp) / 2).coerceAtLeast(24.dp)
+                        }
+                        Column(
                             modifier = Modifier
-                                .width(cardWidthDp.dp)
-                                .height(cardHeightDp.dp)
-                                .clip(RoundedCornerShape(24.dp)),
-                            pageSpacing = 0.dp
-                        ) { page ->
-                            if (hasShortcutsPage && page == 0) {
-                                StackShortcutsCard(
-                                    shortcuts = shortcuts,
-                                    onSelect = { key ->
-                                        ep.overlayWindowController().launchShortcutPackage(key)
-                                        finish()
-                                    }
-                                )
-                            } else {
-                                val widgetIdx = page - (if (hasShortcutsPage) 1 else 0)
-                                val hostedId = hostedIds[widgetIdx]
-                                val info = manager.getAppWidgetInfo(hostedId)
-                                if (info != null) {
-                                    val wDp = ((info.targetCellWidth.coerceIn(1, 4)) * 85).coerceIn(180, 340)
-                                    val hDp = ((info.targetCellHeight.coerceIn(1, 4)) * 85).coerceIn(180, 340)
-                                    AndroidView(
-                                        factory = { ctx ->
-                                            val hostView: AppWidgetHostView =
-                                                OrbitAppWidgetHost.host(ctx).createView(ctx, hostedId, info)
-                                            hostView.setAppWidget(hostedId, info)
-                                            hostView.setPadding(0, 0, 0, 0)
-                                            hostView.updateAppWidgetSize(Bundle(), wDp, hDp, wDp, hDp)
-                                            hostView.layoutParams = ViewGroup.LayoutParams(
-                                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                                ViewGroup.LayoutParams.MATCH_PARENT
+                                .align(Alignment.TopCenter)
+                                .padding(top = topPaddingDp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {},
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(cardWidthDp.dp)
+                                    .height(cardHeightDp.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                            ) {
+                                if (hasShortcutsPage && safePage == 0) {
+                                    StackShortcutsCard(
+                                        shortcuts = shortcuts,
+                                        onSelect = { key ->
+                                            ep.overlayWindowController().launchShortcutPackage(key)
+                                            finish()
+                                        }
+                                    )
+                                } else {
+                                    val widgetIdx = safePage - (if (hasShortcutsPage) 1 else 0)
+                                    val hostedId = hostedIds[widgetIdx]
+                                    val info = manager.getAppWidgetInfo(hostedId)
+                                    if (info != null) {
+                                        val (wDp, hDp) = resolveWidgetSizeDp(hostedId, info)
+                                        key(hostedId) {
+                                            AndroidView(
+                                                factory = { ctx ->
+                                                    val existing = cachedHostViews[hostedId]
+                                                    if (existing != null) {
+                                                        (existing.parent as? ViewGroup)?.removeView(existing)
+                                                        existing
+                                                    } else {
+                                                        val hostView = OrbitAppWidgetHost.host(ctx)
+                                                            .createView(ctx, hostedId, info)
+                                                        hostView.setAppWidget(hostedId, info)
+                                                        hostView.setPadding(0, 0, 0, 0)
+                                                        @Suppress("DEPRECATION")
+                                                        hostView.updateAppWidgetSize(Bundle(), wDp, hDp, wDp, hDp)
+                                                        hostView.layoutParams = ViewGroup.LayoutParams(
+                                                            ViewGroup.LayoutParams.MATCH_PARENT,
+                                                            ViewGroup.LayoutParams.MATCH_PARENT
+                                                        )
+                                                        cachedHostViews[hostedId] = hostView
+                                                        hostView
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxSize()
                                             )
-                                            hostView
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (totalPages > 1) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .navigationBarsPadding()
+                                    .padding(bottom = 96.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xCC0A0C10))
+                                    .border(1.dp, Color(0x1EFFFFFF), CircleShape)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {}
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF14171F))
+                                        .clickable(enabled = safePage > 0) {
+                                            currentPage = (safePage - 1).coerceAtLeast(0)
                                         },
-                                        modifier = Modifier.fillMaxSize()
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronLeft,
+                                        contentDescription = "Previous",
+                                        tint = if (safePage > 0) Color.White else Color(0xFF4B5160),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    repeat(totalPages) { idx ->
+                                        val active = idx == safePage
+                                        Box(
+                                            modifier = Modifier
+                                                .size(if (active) 8.dp else 6.dp)
+                                                .clip(CircleShape)
+                                                .background(if (active) OrbitColors.Mint else Color(0xFF4B5160))
+                                        )
+                                    }
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF14171F))
+                                        .clickable(enabled = safePage < totalPages - 1) {
+                                            currentPage = (safePage + 1).coerceAtMost(totalPages - 1)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = "Next",
+                                        tint = if (safePage < totalPages - 1) Color.White else Color(0xFF4B5160),
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
@@ -214,16 +344,16 @@ private fun StackShortcutsCard(
             .fillMaxSize()
             .background(Color(0xFF000000))
             .border(1.dp, Color(0x1EFFFFFF), RoundedCornerShape(24.dp))
-            .padding(16.dp),
+            .padding(12.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             rows.forEach { rowItems ->
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     rowItems.forEach { key ->
@@ -234,10 +364,10 @@ private fun StackShortcutsCard(
                         }
                         Box(
                             modifier = Modifier
-                                .size(68.dp)
-                                .clip(RoundedCornerShape(18.dp))
+                                .size(62.dp)
+                                .clip(RoundedCornerShape(16.dp))
                                 .background(Color(0xFF14171F))
-                                .border(1.dp, Color(0xFF232836), RoundedCornerShape(18.dp))
+                                .border(1.dp, Color(0xFF232836), RoundedCornerShape(16.dp))
                                 .clickable { onSelect(key) },
                             contentAlignment = Alignment.Center
                         ) {
@@ -260,15 +390,15 @@ private fun StackShortcutsCard(
                                     imageVector = vector,
                                     contentDescription = quickAction.label,
                                     tint = OrbitColors.Mint,
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(26.dp)
                                 )
                             } else if (appIcon != null) {
                                 Image(
                                     bitmap = appIcon,
                                     contentDescription = key,
                                     modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(8.dp))
                                 )
                             }
                         }

@@ -89,8 +89,8 @@ data class EventTogglesConfig(
     val navigationEnabled: Boolean = true,
     val progressEnabled: Boolean = true,
     val timerEnabled: Boolean = true,
-    val screenRecordingEnabled: Boolean = true,
-    val voiceRecordingEnabled: Boolean = true,
+    val screenRecordingEnabled: Boolean = false,
+    val voiceRecordingEnabled: Boolean = false,
     val chargingEnabled: Boolean = true,
     val lowBatteryEnabled: Boolean = true,
     val flashlightEnabled: Boolean = true,
@@ -107,6 +107,7 @@ data class EventTogglesConfig(
     val darkModeAlertsEnabled: Boolean = true,
     val autoRotateAlertsEnabled: Boolean = true,
     val usbAlertsEnabled: Boolean = true,
+    val autoVibrateOnDnd: Boolean = false,
     val todoEnabled: Boolean = true,
     val notificationAllowlistMode: Boolean = false,
     val filteredNotificationPackages: Set<String> = emptySet(),
@@ -267,9 +268,7 @@ val DEFAULT_ACTIVITY_PRIORITY_ORDER: List<ActivitySource> = listOf(
     ActivitySource.DOWNLOAD,
     ActivitySource.NOTIFICATION,
     ActivitySource.CHARGING,
-    ActivitySource.MEDIA,
-    ActivitySource.SYSTEM,
-    ActivitySource.TODO
+    ActivitySource.MEDIA
 )
 
 fun normalizePriorityOrder(order: List<ActivitySource>): List<ActivitySource> {

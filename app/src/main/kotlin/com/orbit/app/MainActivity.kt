@@ -40,8 +40,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -111,6 +114,7 @@ class MainActivity : ComponentActivity() {
 
             val allPermissionsComplete = uiState.permissions.isEssentialReady &&
                 uiState.permissions.batteryOptimizationIgnored
+            var onboardingDone by rememberSaveable { mutableStateOf(allPermissionsComplete) }
             val tabs = AppTab.entries
             val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
 
@@ -138,13 +142,15 @@ class MainActivity : ComponentActivity() {
                         .background(if (isDark) Color.Black else Color(0xFFF6F7F9))
                         .statusBarsPadding()
                 ) {
-                    if (!allPermissionsComplete) {
+                    if (!allPermissionsComplete || !onboardingDone) {
                         PermissionsScreen(
                             permissions = uiState.permissions,
                             onRequestAccessibilityOverlay = ::openAccessibilitySettings,
                             onRequestOverlayPermission = ::openOverlaySettings,
                             onRequestMediaAccess = ::openNotificationListenerSettings,
-                            onRequestBatteryOptimization = ::openBatteryOptimizationSettings
+                            onRequestBatteryOptimization = ::openBatteryOptimizationSettings,
+                            onImportSettings = viewModel::importSettingsJson,
+                            onFinishOnboarding = { onboardingDone = true }
                         )
                     } else {
                         HorizontalPager(

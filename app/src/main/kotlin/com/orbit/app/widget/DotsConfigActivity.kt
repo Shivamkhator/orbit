@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.orbit.app.core.designsystem.OrbitColors
@@ -180,6 +181,7 @@ class DotsConfigActivity : ComponentActivity() {
                             DropdownMenu(
                                 expanded = dropdownExpanded,
                                 onDismissRequest = { dropdownExpanded = false },
+                                offset = DpOffset(0.dp, 3.dp),
                                 modifier = Modifier
                                     .then(if (anchorWidthPx > 0) Modifier.width(dropdownWidth) else Modifier)
                                     .background(Color(0xFF14171F))

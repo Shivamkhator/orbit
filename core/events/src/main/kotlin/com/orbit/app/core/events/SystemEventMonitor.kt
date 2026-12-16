@@ -146,6 +146,16 @@ class SystemEventMonitor @Inject constructor(
                 NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED -> {
                     val dndOn = notificationManager?.currentInterruptionFilter !=
                         NotificationManager.INTERRUPTION_FILTER_ALL
+                    if (dndOn && toggles.autoVibrateOnDnd) {
+                        runCatching {
+                            if (notificationManager?.isNotificationPolicyAccessGranted == true) {
+                                notificationManager.setInterruptionFilter(
+                                    NotificationManager.INTERRUPTION_FILTER_ALL
+                                )
+                            }
+                            audioManager?.ringerMode = AudioManager.RINGER_MODE_VIBRATE
+                        }
+                    }
                     if (lastDndActive != null && lastDndActive != dndOn) {
                         emitTransient(
                             SystemAlertType.DO_NOT_DISTURB,
@@ -168,9 +178,10 @@ class SystemEventMonitor @Inject constructor(
                     subtitle = "Removed",
                     isPositive = false
                 )
-                AudioManager.RINGER_MODE_CHANGED_ACTION -> {
+                AudioManager.RINGER_MODE_CHANGED_ACTION,
+                "android.media.INTERNAL_RINGER_MODE_CHANGED_ACTION" -> {
                     val mode = intent.getIntExtra(AudioManager.EXTRA_RINGER_MODE, -1)
-                    if (mode != -1 && lastRingerMode != null && lastRingerMode != mode) {
+                    if (mode != -1 && (lastRingerMode == null || lastRingerMode != mode)) {
                         val (label, positive) = when (mode) {
                             AudioManager.RINGER_MODE_NORMAL -> "Ring" to true
                             AudioManager.RINGER_MODE_VIBRATE -> "Vibrate" to true
@@ -363,6 +374,7 @@ class SystemEventMonitor @Inject constructor(
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
             addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
+            addAction("android.media.INTERNAL_RINGER_MODE_CHANGED_ACTION")
         }
         context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
 
@@ -384,13 +396,6 @@ class SystemEventMonitor @Inject constructor(
         }
 
         audioManager?.registerAudioDeviceCallback(audioCallback, mainHandler)
-        runCatching {
-            audioManager?.registerAudioRecordingCallback(recordingCallback, mainHandler)
-            val currentRec = audioManager?.activeRecordingConfigurations
-            if (!currentRec.isNullOrEmpty()) {
-                updateMicRecordingState(true)
-            }
-        }
         context.contentResolver.registerContentObserver(
             Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS_MODE),
             false,

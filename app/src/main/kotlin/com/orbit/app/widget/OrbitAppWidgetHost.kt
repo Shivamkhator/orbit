@@ -16,6 +16,16 @@ object OrbitAppWidgetHost {
     private const val PREFS_NAME = "orbit_stack_host_prefs"
     const val MAX_STACK_WIDGETS = 4
 
+    val STACK_COLOR_OPTIONS = listOf(
+        0xFFFFFFFF.toInt(), // White (default)
+        0xFF2EE59D.toInt(), // Mint
+        0xFF38BDF8.toInt(), // Sky
+        0xFFFBBF24.toInt(), // Amber
+        0xFFF87171.toInt(), // Coral
+        0xFFC084FC.toInt(), // Lavender
+        0xFFF472B6.toInt()  // Rose
+    )
+
     @Volatile
     private var hostInstance: AppWidgetHost? = null
 
@@ -58,7 +68,28 @@ object OrbitAppWidgetHost {
     fun removeHostedWidgetId(context: Context, stackWidgetId: Int, hostedId: Int) {
         val current = getHostedWidgetIds(context, stackWidgetId).filterNot { it == hostedId }
         setHostedWidgetIds(context, stackWidgetId, current)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            remove("widget_size_$hostedId")
+        }
         runCatching { host(context).deleteAppWidgetId(hostedId) }
+    }
+
+    fun getHostedWidgetSize(context: Context, hostedId: Int): Pair<Int, Int>? {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("widget_size_$hostedId", null)
+            ?.split(',')
+        if (raw == null || raw.size != 2) return null
+        val cols = raw[0].toIntOrNull()?.coerceIn(1, 5) ?: return null
+        val rows = raw[1].toIntOrNull()?.coerceIn(1, 5) ?: return null
+        return cols to rows
+    }
+
+    fun setHostedWidgetSize(context: Context, hostedId: Int, cols: Int, rows: Int) {
+        val c = cols.coerceIn(1, 5)
+        val r = rows.coerceIn(1, 5)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putString("widget_size_$hostedId", "$c,$r")
+        }
     }
 
     /**
@@ -97,14 +128,27 @@ object OrbitAppWidgetHost {
         }
     }
 
+    fun getStackColor(context: Context, stackWidgetId: Int): Int {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt("stack_color_$stackWidgetId", STACK_COLOR_OPTIONS.first())
+    }
+
+    fun setStackColor(context: Context, stackWidgetId: Int, colorInt: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putInt("stack_color_$stackWidgetId", colorInt)
+        }
+    }
+
     fun clearStack(context: Context, stackWidgetId: Int) {
         val hosted = getHostedWidgetIds(context, stackWidgetId)
         val appWidgetHost = host(context)
         hosted.forEach { runCatching { appWidgetHost.deleteAppWidgetId(it) } }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            hosted.forEach { remove("widget_size_$it") }
             remove("hosted_ids_$stackWidgetId")
             remove("rotate_sec_$stackWidgetId")
             remove("large_size_$stackWidgetId")
+            remove("stack_color_$stackWidgetId")
         }
     }
 }

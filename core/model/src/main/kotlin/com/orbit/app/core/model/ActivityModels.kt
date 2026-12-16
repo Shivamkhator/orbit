@@ -237,7 +237,9 @@ data class TodoItem(
     val id: String,
     val title: String,
     val isDone: Boolean = false,
-    val createdAtEpochMs: Long = 0L
+    val createdAtEpochMs: Long = 0L,
+    val targetCount: Int = 1,
+    val completedCount: Int = if (isDone) 1 else 0
 )
 
 data class TodoActivityPayload(

@@ -108,6 +108,7 @@ class OverlayPreferencesRepository @Inject constructor(
         val EVT_DARK_MODE = booleanPreferencesKey("evt_dark_mode")
         val EVT_AUTO_ROTATE = booleanPreferencesKey("evt_auto_rotate")
         val EVT_USB = booleanPreferencesKey("evt_usb")
+        val EVT_AUTO_VIBRATE_ON_DND = booleanPreferencesKey("evt_auto_vibrate_on_dnd")
         val EVT_TODO = booleanPreferencesKey("evt_todo")
         val TODO_ITEMS_JSON = stringPreferencesKey("todo_items_json")
         val TODO_SHOW_IN_ISLAND = booleanPreferencesKey("todo_show_in_island")
@@ -227,6 +228,7 @@ class OverlayPreferencesRepository @Inject constructor(
             darkModeAlertsEnabled = prefs[Keys.EVT_DARK_MODE] ?: true,
             autoRotateAlertsEnabled = prefs[Keys.EVT_AUTO_ROTATE] ?: true,
             usbAlertsEnabled = prefs[Keys.EVT_USB] ?: true,
+            autoVibrateOnDnd = prefs[Keys.EVT_AUTO_VIBRATE_ON_DND] ?: false,
             todoEnabled = prefs[Keys.EVT_TODO] ?: true,
             notificationAllowlistMode = prefs[Keys.NOTIF_ALLOWLIST_MODE] ?: false,
             filteredNotificationPackages = prefs[Keys.FILTERED_NOTIF_PACKAGES].orEmpty(),
@@ -274,16 +276,19 @@ class OverlayPreferencesRepository @Inject constructor(
         context.OrbitDataStore.edit { it[Keys.TODO_SHOW_IN_ISLAND] = show }
     }
 
-    suspend fun addTodoItem(title: String) {
+    suspend fun addTodoItem(title: String, targetCount: Int = 1) {
         val clean = title.trim()
         if (clean.isEmpty()) return
+        val clampedTarget = targetCount.coerceIn(1, 10)
         context.OrbitDataStore.edit { prefs ->
             val current = decodeTodoItems(prefs[Keys.TODO_ITEMS_JSON].orEmpty())
             val newItem = TodoItem(
                 id = UUID.randomUUID().toString(),
                 title = clean,
                 isDone = false,
-                createdAtEpochMs = System.currentTimeMillis()
+                createdAtEpochMs = System.currentTimeMillis(),
+                targetCount = clampedTarget,
+                completedCount = 0
             )
             prefs[Keys.TODO_ITEMS_JSON] = encodeTodoItems(listOf(newItem) + current)
         }
@@ -292,7 +297,20 @@ class OverlayPreferencesRepository @Inject constructor(
     suspend fun toggleTodoItem(id: String) {
         context.OrbitDataStore.edit { prefs ->
             val updated = decodeTodoItems(prefs[Keys.TODO_ITEMS_JSON].orEmpty()).map { item ->
-                if (item.id == id) item.copy(isDone = !item.isDone) else item
+                if (item.id == id) {
+                    val target = item.targetCount.coerceAtLeast(1)
+                    if (item.isDone) {
+                        item.copy(isDone = false, completedCount = 0)
+                    } else {
+                        val nextCompleted = (item.completedCount + 1).coerceAtMost(target)
+                        item.copy(
+                            completedCount = nextCompleted,
+                            isDone = nextCompleted >= target
+                        )
+                    }
+                } else {
+                    item
+                }
             }
             prefs[Keys.TODO_ITEMS_JSON] = encodeTodoItems(updated)
         }
@@ -423,6 +441,7 @@ class OverlayPreferencesRepository @Inject constructor(
             it[Keys.EVT_DARK_MODE] = toggles.darkModeAlertsEnabled
             it[Keys.EVT_AUTO_ROTATE] = toggles.autoRotateAlertsEnabled
             it[Keys.EVT_USB] = toggles.usbAlertsEnabled
+            it[Keys.EVT_AUTO_VIBRATE_ON_DND] = toggles.autoVibrateOnDnd
             it[Keys.EVT_TODO] = toggles.todoEnabled
             it[Keys.NOTIF_ALLOWLIST_MODE] = toggles.notificationAllowlistMode
             it[Keys.FILTERED_NOTIF_PACKAGES] = toggles.filteredNotificationPackages
@@ -520,6 +539,7 @@ class OverlayPreferencesRepository @Inject constructor(
                 put("darkModeAlertsEnabled", toggles.darkModeAlertsEnabled)
                 put("autoRotateAlertsEnabled", toggles.autoRotateAlertsEnabled)
                 put("usbAlertsEnabled", toggles.usbAlertsEnabled)
+                put("autoVibrateOnDnd", toggles.autoVibrateOnDnd)
                 put("todoEnabled", toggles.todoEnabled)
                 put("notificationAllowlistMode", toggles.notificationAllowlistMode)
                 put("filteredNotificationPackages", JSONArray(toggles.filteredNotificationPackages.toList()))
@@ -636,6 +656,7 @@ class OverlayPreferencesRepository @Inject constructor(
                         darkModeAlertsEnabled = o.optBoolean("darkModeAlertsEnabled", true),
                         autoRotateAlertsEnabled = o.optBoolean("autoRotateAlertsEnabled", true),
                         usbAlertsEnabled = o.optBoolean("usbAlertsEnabled", true),
+                        autoVibrateOnDnd = o.optBoolean("autoVibrateOnDnd", false),
                         todoEnabled = o.optBoolean("todoEnabled", true),
                         notificationAllowlistMode = o.optBoolean("notificationAllowlistMode", false),
                         filteredNotificationPackages = filtered,
@@ -681,6 +702,8 @@ class OverlayPreferencesRepository @Inject constructor(
                     put("title", item.title)
                     put("isDone", item.isDone)
                     put("createdAtEpochMs", item.createdAtEpochMs)
+                    put("targetCount", item.targetCount)
+                    put("completedCount", item.completedCount)
                 }
             )
         }
@@ -696,12 +719,18 @@ class OverlayPreferencesRepository @Inject constructor(
                     val obj = arr.optJSONObject(i) ?: continue
                     val id = obj.optString("id").takeIf { it.isNotBlank() } ?: continue
                     val title = obj.optString("title").takeIf { it.isNotBlank() } ?: continue
+                    val isDone = obj.optBoolean("isDone", false)
+                    val targetCount = obj.optInt("targetCount", 1).coerceAtLeast(1)
+                    val completedCount = obj.optInt("completedCount", if (isDone) targetCount else 0)
+                        .coerceIn(0, targetCount)
                     add(
                         TodoItem(
                             id = id,
                             title = title,
-                            isDone = obj.optBoolean("isDone", false),
-                            createdAtEpochMs = obj.optLong("createdAtEpochMs", 0L)
+                            isDone = isDone || completedCount >= targetCount,
+                            createdAtEpochMs = obj.optLong("createdAtEpochMs", 0L),
+                            targetCount = targetCount,
+                            completedCount = if (isDone && completedCount < targetCount) targetCount else completedCount
                         )
                     )
                 }

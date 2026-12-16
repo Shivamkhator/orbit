@@ -14,7 +14,6 @@ import android.os.Looper
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
-import com.orbit.app.MainActivity
 import com.orbit.app.R
 import com.orbit.app.core.activity.ActivityCoordinator
 import com.orbit.app.core.data.OverlayPreferencesRepository
@@ -83,7 +82,9 @@ class GoalWidgetProvider : AppWidgetProvider() {
                         } else {
                             val before = repo.getTodoItemsSnapshot().firstOrNull { it.id == itemId }
                             repo.toggleTodoItem(itemId)
-                            val becameDone = before?.isDone == false
+                            val becameDone = before != null &&
+                                !before.isDone &&
+                                (before.completedCount + 1) >= before.targetCount.coerceAtLeast(1)
                             IslandFeedbackManager.trigger(
                                 context = context.applicationContext,
                                 event = if (becameDone) IslandFeedbackEvent.TODO_COMPLETE else IslandFeedbackEvent.EVENT_SWITCH,
@@ -235,12 +236,14 @@ class GoalWidgetProvider : AppWidgetProvider() {
             var changed = false
             val undoExp = prefs.getLong("undo_expires_at", 0L)
             if (undoExp in 1..now) {
-                editor.remove("id").remove("title").remove("done").remove("created").remove("undo_expires_at")
+                editor.remove("id").remove("title").remove("done").remove("created")
+                    .remove("target_count").remove("completed_count").remove("undo_expires_at")
                 changed = true
             }
             val redoExp = prefs.getLong("redo_expires_at", 0L)
             if (redoExp in 1..now) {
-                editor.remove("redo_id").remove("redo_title").remove("redo_done").remove("redo_created").remove("redo_expires_at")
+                editor.remove("redo_id").remove("redo_title").remove("redo_done").remove("redo_created")
+                    .remove("redo_target_count").remove("redo_completed_count").remove("redo_expires_at")
                 changed = true
             }
             if (changed) editor.apply()
@@ -253,11 +256,15 @@ class GoalWidgetProvider : AppWidgetProvider() {
                 .putString("title", item.title)
                 .putBoolean("done", item.isDone)
                 .putLong("created", item.createdAtEpochMs)
+                .putInt("target_count", item.targetCount)
+                .putInt("completed_count", item.completedCount)
                 .putLong("undo_expires_at", System.currentTimeMillis() + UNDO_TIMEOUT_MS)
                 .remove("redo_id")
                 .remove("redo_title")
                 .remove("redo_done")
                 .remove("redo_created")
+                .remove("redo_target_count")
+                .remove("redo_completed_count")
                 .remove("redo_expires_at")
                 .apply()
         }
@@ -269,6 +276,8 @@ class GoalWidgetProvider : AppWidgetProvider() {
                 .putString("redo_title", item.title)
                 .putBoolean("redo_done", item.isDone)
                 .putLong("redo_created", item.createdAtEpochMs)
+                .putInt("redo_target_count", item.targetCount)
+                .putInt("redo_completed_count", item.completedCount)
                 .putLong("redo_expires_at", System.currentTimeMillis() + REDO_TIMEOUT_MS)
                 .apply()
         }
@@ -306,9 +315,19 @@ class GoalWidgetProvider : AppWidgetProvider() {
             val title = prefs.getString("title", null)?.takeIf { it.isNotBlank() }
             val done = prefs.getBoolean("done", false)
             val created = prefs.getLong("created", 0L)
-            prefs.edit().remove("id").remove("title").remove("done").remove("created").remove("undo_expires_at").apply()
+            val targetCount = prefs.getInt("target_count", 1).coerceAtLeast(1)
+            val completedCount = prefs.getInt("completed_count", if (done) targetCount else 0)
+            prefs.edit().remove("id").remove("title").remove("done").remove("created")
+                .remove("target_count").remove("completed_count").remove("undo_expires_at").apply()
             if (id == null || title == null || System.currentTimeMillis() >= expiresAt) return null
-            return TodoItem(id = id, title = title, isDone = done, createdAtEpochMs = created)
+            return TodoItem(
+                id = id,
+                title = title,
+                isDone = done,
+                createdAtEpochMs = created,
+                targetCount = targetCount,
+                completedCount = completedCount
+            )
         }
 
         private fun popRedoItem(context: Context): TodoItem? {
@@ -318,9 +337,19 @@ class GoalWidgetProvider : AppWidgetProvider() {
             val title = prefs.getString("redo_title", null)?.takeIf { it.isNotBlank() }
             val done = prefs.getBoolean("redo_done", false)
             val created = prefs.getLong("redo_created", 0L)
-            prefs.edit().remove("redo_id").remove("redo_title").remove("redo_done").remove("redo_created").remove("redo_expires_at").apply()
+            val targetCount = prefs.getInt("redo_target_count", 1).coerceAtLeast(1)
+            val completedCount = prefs.getInt("redo_completed_count", if (done) targetCount else 0)
+            prefs.edit().remove("redo_id").remove("redo_title").remove("redo_done").remove("redo_created")
+                .remove("redo_target_count").remove("redo_completed_count").remove("redo_expires_at").apply()
             if (id == null || title == null || System.currentTimeMillis() >= expiresAt) return null
-            return TodoItem(id = id, title = title, isDone = done, createdAtEpochMs = created)
+            return TodoItem(
+                id = id,
+                title = title,
+                isDone = done,
+                createdAtEpochMs = created,
+                targetCount = targetCount,
+                completedCount = completedCount
+            )
         }
 
         fun notifyDataChanged(context: Context) {
@@ -355,6 +384,7 @@ class GoalWidgetProvider : AppWidgetProvider() {
                 when {
                     items.isEmpty() -> "No goal yet"
                     pendingCount == 0 -> "Well Done, Champ !!"
+                    pendingCount == items.size -> "Just Do It!"
                     else -> "$pendingCount of ${items.size} pending"
                 }
             )
@@ -404,17 +434,6 @@ class GoalWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_undo_button, undoPendingIntent)
-
-            val openAppIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            }
-            val openAppPendingIntent = PendingIntent.getActivity(
-                context,
-                appWidgetId * 10 + 2,
-                openAppIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.widget_subtitle, openAppPendingIntent)
 
             val toggleTemplateIntent = Intent(context, GoalWidgetProvider::class.java).apply {
                 action = ACTION_TOGGLE_ITEM
@@ -468,6 +487,13 @@ private class GoalRemoteViewsFactory(
         rv.setTextViewText(R.id.widget_goal_check, if (item.isDone) "✓" else "○")
         rv.setTextColor(R.id.widget_goal_check, if (item.isDone) 0xFF2EE59D.toInt() else 0xFFA0A6B8.toInt())
         rv.setTextViewText(R.id.widget_goal_text, item.title)
+        if (item.targetCount > 1) {
+            rv.setViewVisibility(R.id.widget_goal_progress, View.VISIBLE)
+            rv.setTextViewText(R.id.widget_goal_progress, "[${item.completedCount}/${item.targetCount}]")
+            rv.setTextColor(R.id.widget_goal_progress, if (item.isDone) 0xFF2EE59D.toInt() else 0xFFA0A6B8.toInt())
+        } else {
+            rv.setViewVisibility(R.id.widget_goal_progress, View.GONE)
+        }
         rv.setTextColor(R.id.widget_goal_text, if (item.isDone) 0xFF7D8599.toInt() else 0xFFFFFFFF.toInt())
         rv.setInt(
             R.id.widget_goal_text,

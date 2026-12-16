@@ -1,5 +1,7 @@
 package com.orbit.app.ui
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,6 +41,7 @@ import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.StayCurrentLandscape
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -250,7 +253,7 @@ fun AppearanceScreen(
         }
         val camSummary = if (state.cameraCutout.enabled) "${state.cameraCutout.diameterDp} dp" else "Off"
         CollapsibleDrawerCard(
-            title = "Config",
+            title = "Position",
             summaryText = "",
             expanded = openSection == SettingsSection.CONFIGURATION,
             onToggle = {
@@ -746,6 +749,60 @@ fun AppearanceScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                 }
+            }
+        }
+
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = cardBg),
+            border = BorderStroke(1.dp, cardBorder)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button) {
+                        val intent = Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("https://github.com/Shivamkhator/orbit/blob/main/README.md")
+                        )
+                        runCatching { context.startActivity(intent) }
+                    }
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("check_updates_button"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(OrbitColors.Mint.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdate,
+                            contentDescription = null,
+                            tint = OrbitColors.Mint,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Text(
+                        text = "Check for updates",
+                        color = titleColor,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = "Open README on GitHub",
+                    tint = mutedColor,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
 

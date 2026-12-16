@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -111,8 +112,10 @@ internal fun CompactActivityRouter(
     petExcited: Boolean,
     isKeyguardLocked: Boolean = false,
     isIdleLogoHidden: Boolean = false,
-    slideDirection: Int = 1
+    slideDirection: Int = 1,
+    fixedLeftSectionWidth: Dp = Dp.Unspecified
 ) {
+    CompositionLocalProvider(LocalFixedLeftSectionWidth provides fixedLeftSectionWidth) {
     AnimatedContent(
         targetState = Triple(kind, activity, isIdleLogoHidden),
         contentKey = { Triple(it.first, it.second?.id, it.third) },
@@ -174,7 +177,10 @@ internal fun CompactActivityRouter(
             }
         }
     }
+    }
 }
+
+private val LocalFixedLeftSectionWidth = androidx.compose.runtime.compositionLocalOf { Dp.Unspecified }
 
 /**
  * Subtle directional swipe chevron rendered beside the pill when multiple events can be swiped.
@@ -211,13 +217,22 @@ private fun CompactSplitRow(
     rightContent: @Composable BoxScope.() -> Unit
 ) {
     val gapDp = if (cameraCutout.enabled) (cameraCutout.diameterDp + 6).dp else 4.dp
+    val fixedLeft = LocalFixedLeftSectionWidth.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = horizontalPadding)
+            .padding(
+                start = horizontalPadding,
+                end = (horizontalPadding - 2.dp).coerceAtLeast(4.dp)
+            )
     ) {
-        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart, content = leftContent)
+        val leftModifier = if (fixedLeft != Dp.Unspecified) {
+            Modifier.width((fixedLeft - horizontalPadding).coerceAtLeast(16.dp))
+        } else {
+            Modifier.weight(1f)
+        }
+        Box(modifier = leftModifier, contentAlignment = Alignment.CenterStart, content = leftContent)
         Spacer(modifier = Modifier.width(gapDp))
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd, content = rightContent)
     }
@@ -239,7 +254,7 @@ private fun CompactIdleBody(
                 modifier = Modifier.size(15.dp)
             )
         } else if (!isIdleLogoHidden) {
-            OrbitLogoGlyph(size = 18.dp)
+            OrbitLogoGlyph(size = 15.dp)
         }
     }
     if (!cameraCutout.enabled) {
@@ -257,20 +272,24 @@ private fun CompactIdleBody(
 }
 
 @Composable
-private fun OrbitLogoGlyph(size: Dp) {
+fun OrbitLogoGlyph(
+    size: Dp,
+    ringColor: Color = Color.White,
+    dotColor: Color = OrbitColors.Mint
+) {
     Canvas(modifier = Modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
         val cx = w * 0.5f
         val cy = h * 0.5f
         drawCircle(
-            color = Color.White,
+            color = ringColor,
             radius = w * 0.21f,
             center = Offset(cx, cy)
         )
         val ringRadius = w * 0.41f
         drawArc(
-            color = Color.White,
+            color = ringColor,
             startAngle = -112f,
             sweepAngle = 310f,
             useCenter = false,
@@ -279,7 +298,7 @@ private fun OrbitLogoGlyph(size: Dp) {
             style = Stroke(width = w * 0.085f, cap = StrokeCap.Round)
         )
         drawCircle(
-            color = OrbitColors.Mint,
+            color = dotColor,
             radius = w * 0.105f,
             center = Offset(w * 0.21f, h * 0.21f)
         )
@@ -685,7 +704,7 @@ private fun CompactChargingBody(charging: ChargingActivityPayload, cameraCutout:
         leftContent = { ChargingBoltGlyph(color = accent, size = 15.dp) },
         rightContent = {
             Text(
-                text = "${charging.batteryPercent}%",
+                text = if (charging.batteryPercent >= 100) "full" else "${charging.batteryPercent}%",
                 color = if (charging.batteryPercent >= 100) Color.White else accent,
                 style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
             )

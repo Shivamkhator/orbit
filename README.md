@@ -8,7 +8,7 @@ Orbit brings a responsive, privacy-first **Dynamic Island** (**Orbital Path**) e
 
 ## Download
 
-- **[Download Orbit.apk](release/Orbit.apk)** (Android 14+, 2.93 MB)
+- **[Download Orbit.apk](https://github.com/Shivamkhator/orbit/raw/main/release/Orbit.apk)** (Android 14+, 3.12 MB)
 
 ### Quick Install on Phone
 1. Download and open `Orbit.apk` on your Android device.
@@ -30,7 +30,7 @@ Orbit brings a responsive, privacy-first **Dynamic Island** (**Orbital Path**) e
   - **Single Tap** controls quick-toggle items directly (**Play / Pause** on Media, **Toggle** on Flashlight).
   - **Hold** opens the active app (Battery settings for Charging, Orbit for Night Sky, or the source app/notification).
   - **Swipe to Dismiss (Expanded):** Bottom-to-up in Portrait, Left/Right in Landscape.
-- **Real-Time Events:** Calls (with pickup-only call timer and in-call Speaker/Mute controls), Media playback, Navigation, Timers, Deliveries, Charging, Screen/Voice Recording, Flashlight, and System alerts (Wi-Fi, Mobile Data, Bluetooth, Hotspot, Sound mode, DND, USB, etc.).
+- **Real-Time Events:** Calls (with pickup-only call timer and in-call Speaker/Mute controls), Media playback, Navigation, Timers, Deliveries, Charging, Flashlight, Goals, and System alerts (Wi-Fi, Mobile Data, Bluetooth, Hotspot, Sound mode, DND, USB, etc.).
 - **Shortcuts (Apps & System):** Pin up to 4 favorite apps or system quick actions (QR Scanner, Screenshot, Lock Screen, Auto Brightness, Dark Mode, Mobile Data, Wi-Fi, Bluetooth, Flashlight, Sound Mode, DND, Hotspot) inside Orbital Path and Stack.
 - **Home-Screen Widgets:**
   - **Goal Widget (`4×2`, vertically resizable):** Pitch-black goal list with quick-add, completion toggle, delete with 7-second **Undo** and 5-second **Redo**, and Orbital Path expand button.

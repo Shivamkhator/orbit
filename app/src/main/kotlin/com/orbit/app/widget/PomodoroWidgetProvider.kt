@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import android.provider.AlarmClock
 import android.view.View
 import android.widget.RemoteViews
 import com.orbit.app.R
@@ -341,6 +342,19 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
                     context,
                     7703,
                     resetIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+
+            val clockIntent = Intent(AlarmClock.ACTION_SHOW_TIMERS).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            views.setOnClickPendingIntent(
+                R.id.widget_pomodoro_root,
+                PendingIntent.getActivity(
+                    context,
+                    7705 + appWidgetId,
+                    clockIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
             )

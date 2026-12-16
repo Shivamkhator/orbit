@@ -200,6 +200,6 @@ class CallAndNotificationMonitor @Inject constructor(
     private companion object {
         const val OWN_PACKAGE = "com.orbit.app"
         const val NOTIFICATION_TTL_MS = 6_500L
-        const val OTP_NOTIFICATION_TTL_MS = 12_000L
+        const val OTP_NOTIFICATION_TTL_MS = 20_000L
     }
 }

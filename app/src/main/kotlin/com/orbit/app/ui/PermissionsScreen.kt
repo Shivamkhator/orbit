@@ -1,6 +1,9 @@
 package com.orbit.app.ui
 
 import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AccessibilityNew
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.Button
@@ -27,13 +32,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -41,22 +54,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.orbit.app.core.designsystem.OrbitColors
 import com.orbit.app.core.model.OverlayPermissionState
+import com.orbit.app.core.overlay.OrbitLogoGlyph
+import kotlinx.coroutines.launch
 
-private data class PermissionOnboardingPage(
+private data class OnboardingStepSpec(
     val title: String,
     val subtitle: String,
     val ctaText: String,
     val buttonTag: String,
     val icon: ImageVector,
     val accentColor: Color,
-    val granted: Boolean,
     val helperNote: String? = null,
-    val onGrant: () -> Unit
+    val onPrimary: () -> Unit
 )
 
 /**
- * Non-swipeable permissions onboarding flow showing only pending permissions.
- * Automatically advances to the next pending permission when granted.
+ * 7-step guided onboarding flow (Step 1 is app install, so UI starts at Step 2 of 7):
+ * 2. Welcome -> 3. Overlay -> 4. Accessibility -> 5. Notifications -> 6. Battery -> 7. Import Settings
  */
 @Composable
 fun PermissionsScreen(
@@ -65,8 +79,12 @@ fun PermissionsScreen(
     onRequestOverlayPermission: () -> Unit,
     onRequestMediaAccess: () -> Unit,
     onRequestBatteryOptimization: () -> Unit,
+    onImportSettings: suspend (String) -> Boolean,
+    onFinishOnboarding: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val bgColor = if (isDark) Color(0xFF000000) else Color(0xFFF6F7F9)
     val cardBg = if (isDark) Color(0xFF101217) else Color(0xFFFFFFFF)
@@ -74,52 +92,111 @@ fun PermissionsScreen(
     val titleColor = if (isDark) Color.White else Color(0xFF111318)
     val subtitleColor = if (isDark) Color(0xFF9EA4B3) else Color(0xFF646C7C)
 
-    val allPages = listOf(
-        PermissionOnboardingPage(
-            title = "Orbital Path",
-            subtitle = "Anchor Orbit cleanly above your status bar.",
-            ctaText = "Allow Accessibility",
-            buttonTag = "grant_accessibility_button",
-            icon = Icons.Rounded.AccessibilityNew,
-            accentColor = Color(0xFF38BDF8),
-            granted = permissions.accessibilityOverlayEnabled,
-            onGrant = onRequestAccessibilityOverlay
+    var stepIndex by rememberSaveable { mutableIntStateOf(0) }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val json = runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()
+            val ok = !json.isNullOrBlank() && onImportSettings(json)
+            Toast.makeText(
+                context,
+                if (ok) "Settings imported" else "Invalid settings file",
+                Toast.LENGTH_SHORT
+            ).show()
+            if (ok) {
+                onFinishOnboarding()
+            }
+        }
+    }
+
+    // Auto-advance permission steps (UI steps 3..6, zero-indexed 1..4) as soon as granted
+    LaunchedEffect(
+        stepIndex,
+        permissions.canDrawOverlays,
+        permissions.accessibilityOverlayEnabled,
+        permissions.notificationListenerEnabled,
+        permissions.batteryOptimizationIgnored
+    ) {
+        when (stepIndex) {
+            1 -> if (permissions.canDrawOverlays) stepIndex = 2
+            2 -> if (permissions.accessibilityOverlayEnabled) stepIndex = 3
+            3 -> if (permissions.notificationListenerEnabled) stepIndex = 4
+            4 -> if (permissions.batteryOptimizationIgnored) stepIndex = 5
+        }
+    }
+
+    val steps = listOf(
+        OnboardingStepSpec(
+            title = "Welcome to Orbit",
+            subtitle = "Your Dynamic Island on Android, private and on-device.",
+            ctaText = "Get Started",
+            buttonTag = "onboarding_start_button",
+            icon = Icons.Rounded.AutoAwesome,
+            accentColor = OrbitColors.Mint,
+            onPrimary = { stepIndex = 1 }
         ),
-        PermissionOnboardingPage(
+        OnboardingStepSpec(
             title = "Overlay Window",
             subtitle = "Float smoothly over apps and lock screen.",
-            ctaText = "Allow Overlay",
+            ctaText = if (permissions.canDrawOverlays) "Continue" else "Allow Overlay",
             buttonTag = "grant_overlay_button",
             icon = Icons.Rounded.Layers,
             accentColor = OrbitColors.Honey,
-            granted = permissions.canDrawOverlays,
-            onGrant = onRequestOverlayPermission
+            onPrimary = {
+                if (permissions.canDrawOverlays) stepIndex = 2 else onRequestOverlayPermission()
+            }
         ),
-        PermissionOnboardingPage(
+        OnboardingStepSpec(
+            title = "Orbital Path",
+            subtitle = "Anchor Orbit cleanly above your status bar.",
+            ctaText = if (permissions.accessibilityOverlayEnabled) "Continue" else "Allow Accessibility",
+            buttonTag = "grant_accessibility_button",
+            icon = Icons.Rounded.AccessibilityNew,
+            accentColor = Color(0xFF38BDF8),
+            onPrimary = {
+                if (permissions.accessibilityOverlayEnabled) stepIndex = 3 else onRequestAccessibilityOverlay()
+            }
+        ),
+        OnboardingStepSpec(
             title = "Live Events",
             subtitle = "Show media, calls, timers, and messages.",
-            ctaText = "Allow Notifications",
+            ctaText = if (permissions.notificationListenerEnabled) "Continue" else "Allow Notifications",
             buttonTag = "grant_media_button",
             icon = Icons.Rounded.NotificationsActive,
             accentColor = OrbitColors.Azure,
-            granted = permissions.notificationListenerEnabled,
-            onGrant = onRequestMediaAccess
+            onPrimary = {
+                if (permissions.notificationListenerEnabled) stepIndex = 4 else onRequestMediaAccess()
+            }
         ),
-        PermissionOnboardingPage(
+        OnboardingStepSpec(
             title = "Background Sync",
             subtitle = "Keep live events running without pauses.",
-            ctaText = "Allow Unrestricted",
+            ctaText = if (permissions.batteryOptimizationIgnored) "Continue" else "Allow Unrestricted",
             buttonTag = "grant_battery_button",
             icon = Icons.Rounded.BatteryChargingFull,
             accentColor = OrbitColors.Mint,
-            granted = permissions.batteryOptimizationIgnored,
             helperNote = oemSurvivalTip(),
-            onGrant = onRequestBatteryOptimization
+            onPrimary = {
+                if (permissions.batteryOptimizationIgnored) stepIndex = 5 else onRequestBatteryOptimization()
+            }
+        ),
+        OnboardingStepSpec(
+            title = "Import Settings",
+            subtitle = "Have an Orbit backup file? Restore it now or start fresh.",
+            ctaText = "Import Settings",
+            buttonTag = "onboarding_import_button",
+            icon = Icons.Rounded.FileUpload,
+            accentColor = OrbitColors.Mint,
+            onPrimary = { importLauncher.launch(arrayOf("application/json", "*/*")) }
         )
     )
 
-    val pendingPages = allPages.filter { !it.granted }
-    val page = pendingPages.firstOrNull() ?: return
+    val currentStep = steps[stepIndex.coerceIn(0, steps.lastIndex)]
 
     Box(
         modifier = modifier
@@ -141,11 +218,11 @@ fun PermissionsScreen(
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Step 1 of ${pendingPages.size}".uppercase(),
+                    text = "Step ${stepIndex + 2} of 7".uppercase(),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.2.sp,
-                    color = page.accentColor
+                    color = currentStep.accentColor
                 )
 
                 Column(
@@ -156,22 +233,30 @@ fun PermissionsScreen(
                         modifier = Modifier
                             .size(140.dp)
                             .clip(CircleShape)
-                            .background(page.accentColor.copy(alpha = if (isDark) 0.12f else 0.14f)),
+                            .background(currentStep.accentColor.copy(alpha = if (isDark) 0.12f else 0.14f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(92.dp)
                                 .clip(CircleShape)
-                                .background(page.accentColor.copy(alpha = if (isDark) 0.22f else 0.24f)),
+                                .background(currentStep.accentColor.copy(alpha = if (isDark) 0.22f else 0.24f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = page.icon,
-                                contentDescription = page.title,
-                                tint = page.accentColor,
-                                modifier = Modifier.size(42.dp)
-                            )
+                            if (stepIndex == 0) {
+                                OrbitLogoGlyph(
+                                    size = 46.dp,
+                                    ringColor = if (isDark) Color.White else Color(0xFF14161B),
+                                    dotColor = OrbitColors.Mint
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = currentStep.icon,
+                                    contentDescription = currentStep.title,
+                                    tint = currentStep.accentColor,
+                                    modifier = Modifier.size(42.dp)
+                                )
+                            }
                         }
                     }
 
@@ -180,26 +265,26 @@ fun PermissionsScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = page.title,
+                            text = currentStep.title,
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             color = titleColor,
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = page.subtitle,
+                            text = currentStep.subtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = subtitleColor,
                             textAlign = TextAlign.Center
                         )
-                        if (page.helperNote != null) {
+                        if (currentStep.helperNote != null) {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
                                 color = if (isDark) Color(0xFF171A22) else Color(0xFFF3F5F8),
                                 modifier = Modifier.padding(top = 6.dp)
                             ) {
                                 Text(
-                                    text = page.helperNote,
+                                    text = currentStep.helperNote,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = subtitleColor,
                                     textAlign = TextAlign.Center,
@@ -210,29 +295,45 @@ fun PermissionsScreen(
                     }
                 }
 
-                Button(
-                    onClick = page.onGrant,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isDark) Color.White else Color(0xFF181A20),
-                        contentColor = if (isDark) Color(0xFF111318) else Color.White
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .testTag(page.buttonTag)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = page.ctaText,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Button(
+                        onClick = currentStep.onPrimary,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isDark) Color.White else Color(0xFF181A20),
+                            contentColor = if (isDark) Color(0xFF111318) else Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .testTag(currentStep.buttonTag)
+                    ) {
+                        Text(
+                            text = currentStep.ctaText,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    if (stepIndex == 5) {
+                        TextButton(onClick = onFinishOnboarding) {
+                            Text(
+                                text = "Skip & Finish",
+                                color = subtitleColor,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
             }
         }

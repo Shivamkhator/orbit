@@ -24,6 +24,11 @@ object StackWidgetHelper {
         appWidgetId: Int
     ) {
         val views = RemoteViews(context.packageName, R.layout.widget_stack)
+        views.setInt(
+            R.id.widget_stack_icon,
+            "setColorFilter",
+            OrbitAppWidgetHost.getStackColor(context, appWidgetId)
+        )
         val hostedIds = OrbitAppWidgetHost.getHostedWidgetIds(context, appWidgetId)
 
         val clickIntent = if (hostedIds.isEmpty()) {

@@ -229,8 +229,14 @@ class ActivityCoordinator : ActivityEventSink {
         val order = _uiState.value.priorityOrder
         return activeActivities.values.sortedWith(
             compareBy<LiveActivity> { activity ->
-                val idx = order.indexOf(activity.source)
-                if (idx >= 0) idx else Int.MAX_VALUE
+                when {
+                    activity.source == ActivitySource.TODO -> -2
+                    activity.id.value == "system:flashlight" -> -1
+                    else -> {
+                        val idx = order.indexOf(activity.source)
+                        if (idx >= 0) idx else Int.MAX_VALUE
+                    }
+                }
             }
                 .thenByDescending { it.priority }
                 .thenByDescending { it.updatedAtEpochMs }

@@ -3,7 +3,7 @@
 build/
 **/build/
 *.apk
-!release/app-release.apk
+!release/Orbit.apk
 *.ap_
 *.aab
 *.dex

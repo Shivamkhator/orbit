@@ -237,18 +237,27 @@ fun IslandOverlayContent(
     val cameraAllowanceDp = if (cameraCutout.enabled) cameraCutout.diameterDp + 10 else 0
     val compactBaseWidth = when (activeKind) {
         IslandVisualTarget.IDLE -> 90f + cameraAllowanceDp
-        IslandVisualTarget.CALL -> 158f + cameraAllowanceDp
-        IslandVisualTarget.NOTIFICATION -> 154f + cameraAllowanceDp
-        IslandVisualTarget.SCREEN_RECORD -> 132f + cameraAllowanceDp
+        IslandVisualTarget.CALL -> 168f + cameraAllowanceDp
+        IslandVisualTarget.NOTIFICATION -> if (primary?.notification?.otpCode != null) {
+            174f + cameraAllowanceDp
+        } else {
+            154f + cameraAllowanceDp
+        }
+        IslandVisualTarget.SCREEN_RECORD -> 148f + cameraAllowanceDp
         IslandVisualTarget.MEDIA -> 136f + cameraAllowanceDp
-        IslandVisualTarget.NAVIGATION -> 138f + cameraAllowanceDp
-        IslandVisualTarget.CLOCK -> 146f + cameraAllowanceDp
+        IslandVisualTarget.NAVIGATION -> 156f + cameraAllowanceDp
+        IslandVisualTarget.CLOCK -> 158f + cameraAllowanceDp
         IslandVisualTarget.PROGRESS -> 132f + cameraAllowanceDp
         IslandVisualTarget.FLASHLIGHT -> 132f + cameraAllowanceDp
         IslandVisualTarget.CHARGING -> 140f + cameraAllowanceDp
         IslandVisualTarget.TODO -> 144f + cameraAllowanceDp
         IslandVisualTarget.SYSTEM_ALERT -> 96f + cameraAllowanceDp
     }
+    val idleCompactWidth = ((90f + cameraAllowanceDp) * widthScale)
+        .coerceIn(92f, maxCompactWidthDp.toFloat())
+        .dp
+    val cutoutGapDp = if (cameraCutout.enabled) (cameraCutout.diameterDp + 6).dp else 4.dp
+    val fixedLeftSectionDp = ((idleCompactWidth - cutoutGapDp) / 2f).coerceAtLeast(24.dp)
     val compactTargetWidth = (compactBaseWidth * widthScale)
         .coerceIn(92f, maxCompactWidthDp.toFloat())
         .dp
@@ -484,9 +493,9 @@ fun IslandOverlayContent(
                             onCollapse()
                         } else if (!expNow && abs(totalDx) >= horizontalSwipePx) {
                             performFeedback(IslandFeedbackEvent.EVENT_SWITCH)
-                            val deltaDir = if (totalDx < 0f) 1 else -1
+                            val deltaDir = if (totalDx > 0f) 1 else -1
                             if (latestActiveList.isNotEmpty()) {
-                                swipeDirection = deltaDir
+                                swipeDirection = if (totalDx > 0f) -1 else 1
                                 onCycleActivity(deltaDir)
                             } else {
                                 starExcited = true
@@ -653,25 +662,51 @@ fun IslandOverlayContent(
             animationSpec = tween(durationMillis = 200),
             label = "earAlpha"
         )
-        val earSlotWidth = 14.dp
+        val earSlotWidth = 10.dp
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // 1. Static, centered compact pill + right ear wave (never moves or hides on expand)
+            // 1. Static, centered compact pill + left ear wave (never moves or hides on expand)
             if (showCompactPill) {
+                val asymmetricRightShiftPx = with(density) {
+                    (((animatedCompactWidth - idleCompactWidth).coerceAtLeast(0.dp)) / 2f).roundToPx()
+                }
                 androidx.compose.foundation.layout.Row(
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center
                 ) {
-                    // Symmetric invisible left spacer so the pill stays dead-center in WRAP_CONTENT mode
-                    Box(modifier = Modifier.size(width = earSlotWidth, height = animatedCompactHeight))
+                    Box(
+                        modifier = Modifier
+                            .size(width = earSlotWidth, height = animatedCompactHeight)
+                            .offset {
+                                IntOffset(
+                                    x = animatedHorizontalNudgeX.roundToInt() + asymmetricRightShiftPx,
+                                    y = animatedVerticalRubberY.roundToInt()
+                                )
+                            }
+                            .graphicsLayer { alpha = earAlpha },
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        if (earAlpha > 0.02f) {
+                            SamsungLeftEarWave(
+                                pillHeight = animatedCompactHeight,
+                                onClick = {
+                                    onInteraction()
+                                    arrowInteractionTick++
+                                    performFeedback(IslandFeedbackEvent.EVENT_SWITCH)
+                                    swipeDirection = -1
+                                    onCycleActivity(1)
+                                }
+                            )
+                        }
+                    }
 
                     Box(
                         modifier = Modifier
                             .offset {
                                 IntOffset(
-                                    x = animatedHorizontalNudgeX.roundToInt(),
+                                    x = animatedHorizontalNudgeX.roundToInt() + asymmetricRightShiftPx,
                                     y = animatedVerticalRubberY.roundToInt()
                                 )
                             }
@@ -698,35 +733,13 @@ fun IslandOverlayContent(
                             petExcited = starExcited,
                             isKeyguardLocked = uiState.isKeyguardLocked,
                             isIdleLogoHidden = uiState.isIdleLogoHidden,
-                            slideDirection = swipeDirection
+                            slideDirection = swipeDirection,
+                            fixedLeftSectionWidth = fixedLeftSectionDp
                         )
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .size(width = earSlotWidth, height = animatedCompactHeight)
-                            .offset {
-                                IntOffset(
-                                    x = animatedHorizontalNudgeX.roundToInt(),
-                                    y = animatedVerticalRubberY.roundToInt()
-                                )
-                            }
-                            .graphicsLayer { alpha = earAlpha },
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        if (earAlpha > 0.02f) {
-                            SamsungRightEarWave(
-                                pillHeight = animatedCompactHeight,
-                                onClick = {
-                                    onInteraction()
-                                    arrowInteractionTick++
-                                    performFeedback(IslandFeedbackEvent.EVENT_SWITCH)
-                                    swipeDirection = 1
-                                    onCycleActivity(1)
-                                }
-                            )
-                        }
-                    }
+                    // Symmetric invisible right spacer so the pill stays dead-center in WRAP_CONTENT mode
+                    Box(modifier = Modifier.size(width = earSlotWidth, height = animatedCompactHeight))
                 }
             }
 
@@ -886,11 +899,11 @@ fun IslandOverlayContent(
 }
 
 /**
- * Samsung-style curved bracket ear ")" hugging the right edge of the compact pill.
- * Tapping cycles forward through the active activity stack in a loop.
+ * Samsung-style curved bracket ear "(" hugging the left edge of the compact pill.
+ * Tapping cycles forward through the active activity stack in a left-to-right motion.
  */
 @Composable
-private fun SamsungRightEarWave(
+private fun SamsungLeftEarWave(
     pillHeight: Dp,
     onClick: () -> Unit
 ) {
@@ -901,26 +914,26 @@ private fun SamsungRightEarWave(
 
     Box(
         modifier = Modifier
-            .size(width = 14.dp, height = pillHeight)
+            .size(width = 10.dp, height = pillHeight)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 role = Role.Button,
                 onClick = onClick
             ),
-        contentAlignment = Alignment.CenterStart
+        contentAlignment = Alignment.CenterEnd
     ) {
         Canvas(
             modifier = Modifier
-                .padding(start = 2.dp)
+                .padding(end = 0.8.dp)
                 .size(width = 7.dp, height = (pillHeight * 0.68f).coerceIn(16.dp, 24.dp))
         ) {
             val strokePx = 1.6.dp.toPx()
             val arcRectWidth = size.width * 1.45f
-            val arcRectLeft = size.width - arcRectWidth - strokePx * 0.5f
+            val arcRectLeft = strokePx * 0.5f
             drawArc(
                 color = waveColor,
-                startAngle = -50f,
+                startAngle = 130f,
                 sweepAngle = 100f,
                 useCenter = false,
                 topLeft = Offset(arcRectLeft, strokePx * 0.5f),

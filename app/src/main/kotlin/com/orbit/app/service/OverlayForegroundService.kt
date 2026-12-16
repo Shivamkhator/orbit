@@ -306,7 +306,8 @@ class OverlayForegroundService : Service() {
                 if (!showInIsland || !enabled || items.isEmpty()) {
                     activityCoordinator.removeActivity(todoId)
                 } else if (wasDeleted) {
-                    // Do not show task deletion in Orbital Path
+                    // Do not show task deletion in Orbital Path, and dismiss if currently visible
+                    activityCoordinator.removeActivity(todoId)
                     return@collectLatest
                 } else {
                     val pending = items.count { !it.isDone }

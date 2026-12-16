@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,10 +35,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -73,6 +76,7 @@ class StackConfigActivity : ComponentActivity() {
     private var pendingProviderInfo: AppWidgetProviderInfo? = null
     private val uiRefreshTick = mutableIntStateOf(0)
     private var showAppPickerState = mutableStateOf(false)
+    private var resizingHostedIdState = mutableStateOf<Int?>(null)
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -89,6 +93,7 @@ class StackConfigActivity : ComponentActivity() {
                     OrbitAppWidgetHost.addHostedWidgetId(applicationContext, stackWidgetId, id)
                     StackWidgetHelper.notifyDataChanged(applicationContext)
                     showAppPickerState.value = false
+                    resizingHostedIdState.value = id
                     uiRefreshTick.intValue += 1
                 } else {
                     runCatching { OrbitAppWidgetHost.host(this).deleteAppWidgetId(id) }
@@ -151,6 +156,7 @@ class StackConfigActivity : ComponentActivity() {
                 OrbitAppWidgetHost.addHostedWidgetId(applicationContext, stackWidgetId, id)
                 StackWidgetHelper.notifyDataChanged(applicationContext)
                 showAppPickerState.value = false
+                resizingHostedIdState.value = id
                 uiRefreshTick.intValue += 1
             }
         } else {
@@ -159,6 +165,7 @@ class StackConfigActivity : ComponentActivity() {
             OrbitAppWidgetHost.addHostedWidgetId(applicationContext, stackWidgetId, id)
             StackWidgetHelper.notifyDataChanged(applicationContext)
             showAppPickerState.value = false
+            resizingHostedIdState.value = id
             uiRefreshTick.intValue += 1
         }
     }
@@ -182,7 +189,12 @@ class StackConfigActivity : ComponentActivity() {
                     mutableStateOf(OrbitAppWidgetHost.getHostedWidgetIds(this, stackWidgetId))
                 }
                 var isEditing by remember { mutableStateOf(false) }
+                var isResizing by remember { mutableStateOf(false) }
+                var selectedColor by remember {
+                    mutableIntStateOf(OrbitAppWidgetHost.getStackColor(this, stackWidgetId))
+                }
                 val showAppPicker by remember { showAppPickerState }
+                val resizingHostedId by remember { resizingHostedIdState }
                 var selectedGroup by remember { mutableStateOf<AppWidgetGroup?>(null) }
 
                 val manager = remember { AppWidgetManager.getInstance(this) }
@@ -193,7 +205,7 @@ class StackConfigActivity : ComponentActivity() {
                         emptyList()
                     } else {
                         manager.installedProviders
-                            .filter { it.provider.packageName != packageName }
+                            .filter { it.provider.className != StackWidgetProvider::class.java.name }
                             .groupBy { it.provider.packageName }
                             .mapNotNull { (pkg, list) ->
                                 val appInfo = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
@@ -241,7 +253,132 @@ class StackConfigActivity : ComponentActivity() {
                             .padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        if (showAppPicker) {
+                        val activeResizeId = resizingHostedId
+                        if (activeResizeId != null) {
+                            val resizeInfo = manager.getAppWidgetInfo(activeResizeId)
+                            val defaultCols = (resizeInfo?.targetCellWidth ?: 2).coerceIn(1, 5)
+                            val defaultRows = (resizeInfo?.targetCellHeight ?: 2).coerceIn(1, 5)
+                            val savedSize = OrbitAppWidgetHost.getHostedWidgetSize(this@StackConfigActivity, activeResizeId)
+                            var cols by remember(activeResizeId) { mutableIntStateOf(savedSize?.first ?: defaultCols) }
+                            var rows by remember(activeResizeId) { mutableIntStateOf(savedSize?.second ?: defaultRows) }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Size",
+                                    color = Color.White,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(OrbitColors.Mint.copy(alpha = 0.2f))
+                                            .border(1.dp, OrbitColors.Mint, CircleShape)
+                                            .clickable {
+                                                OrbitAppWidgetHost.setHostedWidgetSize(
+                                                    applicationContext,
+                                                    activeResizeId,
+                                                    cols,
+                                                    rows
+                                                )
+                                                resizingHostedIdState.value = null
+                                                isResizing = false
+                                                uiRefreshTick.intValue += 1
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ThumbUp,
+                                            contentDescription = "Confirm size",
+                                            tint = OrbitColors.Mint,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF1F1215))
+                                            .border(1.dp, Color(0xFF442228), CircleShape)
+                                            .clickable {
+                                                resizingHostedIdState.value = null
+                                                isResizing = false
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Discard",
+                                            tint = Color(0xFFEF4444),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Interactive 5x5 square grid configurator (1x1 up to 5x5)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color(0xFF14171F))
+                                    .border(1.dp, Color(0xFF232836), RoundedCornerShape(16.dp))
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                for (r in 1..5) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        for (c in 1..5) {
+                                            val inSelection = c <= cols && r <= rows
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxSize()
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(
+                                                        if (inSelection) OrbitColors.Mint.copy(alpha = 0.26f)
+                                                        else Color(0xFF0C0E14)
+                                                    )
+                                                    .border(
+                                                        1.dp,
+                                                        if (inSelection) OrbitColors.Mint else Color(0xFF252A36),
+                                                        RoundedCornerShape(8.dp)
+                                                    )
+                                                    .clickable {
+                                                        cols = c
+                                                        rows = r
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (c == cols && r == rows) {
+                                                    Text(
+                                                        text = "${c}×${r}",
+                                                        color = Color.White,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (showAppPicker) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -416,6 +553,37 @@ class StackConfigActivity : ComponentActivity() {
                                                 .size(36.dp)
                                                 .clip(CircleShape)
                                                 .background(
+                                                    if (isResizing) OrbitColors.Mint.copy(alpha = 0.2f)
+                                                    else Color(0xFF14171F)
+                                                )
+                                                .border(
+                                                    1.dp,
+                                                    if (isResizing) OrbitColors.Mint else Color(0xFF252A36),
+                                                    CircleShape
+                                                )
+                                                .clickable {
+                                                    if (hostedIds.size == 1) {
+                                                        isEditing = false
+                                                        resizingHostedIdState.value = hostedIds.first()
+                                                    } else {
+                                                        isResizing = !isResizing
+                                                        if (isResizing) isEditing = false
+                                                    }
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.AspectRatio,
+                                                contentDescription = "Resize widgets",
+                                                tint = if (isResizing) OrbitColors.Mint else Color.White,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(
                                                     if (isEditing) OrbitColors.Mint.copy(alpha = 0.2f)
                                                     else Color(0xFF14171F)
                                                 )
@@ -424,7 +592,10 @@ class StackConfigActivity : ComponentActivity() {
                                                     if (isEditing) OrbitColors.Mint else Color(0xFF252A36),
                                                     CircleShape
                                                 )
-                                                .clickable { isEditing = !isEditing },
+                                                .clickable {
+                                                    isEditing = !isEditing
+                                                    if (isEditing) isResizing = false
+                                                },
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
@@ -474,12 +645,26 @@ class StackConfigActivity : ComponentActivity() {
                                         Modifier.size(64.dp)
                                     }
                                     Box(modifier = tileModifier) {
+                                        val savedSize = OrbitAppWidgetHost.getHostedWidgetSize(this@StackConfigActivity, hostedId)
+                                        val tileCols = savedSize?.first ?: (info?.targetCellWidth ?: 2).coerceIn(1, 5)
+                                        val tileRows = savedSize?.second ?: (info?.targetCellHeight ?: 2).coerceIn(1, 5)
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .clip(RoundedCornerShape(16.dp))
                                                 .background(Color(0xFF14171F))
-                                                .border(1.dp, Color(0xFF232836), RoundedCornerShape(16.dp)),
+                                                .border(
+                                                    1.dp,
+                                                    if (isResizing) OrbitColors.Mint else Color(0xFF232836),
+                                                    RoundedCornerShape(16.dp)
+                                                )
+                                                .then(
+                                                    if (isResizing) {
+                                                        Modifier.clickable { resizingHostedIdState.value = hostedId }
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                ),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             if (iconBmp != null) {
@@ -489,6 +674,20 @@ class StackConfigActivity : ComponentActivity() {
                                                     modifier = Modifier
                                                         .size(34.dp)
                                                         .clip(RoundedCornerShape(8.dp))
+                                                )
+                                            }
+                                            if (isResizing) {
+                                                Text(
+                                                    text = "${tileCols}×${tileRows}",
+                                                    color = Color.Black,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier
+                                                        .align(Alignment.BottomCenter)
+                                                        .padding(bottom = 3.dp)
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(OrbitColors.Mint)
+                                                        .padding(horizontal = 5.dp, vertical = 1.dp)
                                                 )
                                             }
                                         }
@@ -543,6 +742,46 @@ class StackConfigActivity : ComponentActivity() {
                                             modifier = Modifier.size(26.dp)
                                         )
                                     }
+                                }
+                            }
+
+                            // 7-dot color selector below app choice
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0xFF14171F))
+                                    .border(1.dp, Color(0xFF232836), RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OrbitAppWidgetHost.STACK_COLOR_OPTIONS.forEach { colorInt ->
+                                    val isSelected = selectedColor == colorInt
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .then(
+                                                if (isSelected) {
+                                                    Modifier.border(2.dp, Color.White, CircleShape)
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                            .padding(3.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(colorInt))
+                                            .clickable {
+                                                selectedColor = colorInt
+                                                OrbitAppWidgetHost.setStackColor(
+                                                    applicationContext,
+                                                    stackWidgetId,
+                                                    colorInt
+                                                )
+                                                StackWidgetHelper.notifyDataChanged(applicationContext)
+                                            }
+                                    )
                                 }
                             }
 
